@@ -1,7 +1,8 @@
 #!/bin/sh
-# agent-status 1.0.1 | Local Git reviews, live agent status, skills and weekly reports
+# agent-status 1.1.0 | Local Git reviews, live agent status, skills and weekly reports
 # Desktop dashboard for browser windows 1200px or wider.
 # Run with sh agent-status.sh [--serve] [NEW_DIRECTORY]
+# Preview the files with sh agent-status.sh --list
 # Self-test with sh agent-status.sh --check
 # Requires macOS or Linux, Python 3.10+ and Git 2.38+. See the embedded README below.
 # Installs offline with no sudo, network download, global configuration or remote.
@@ -24,6 +25,7 @@ parser = argparse.ArgumentParser(prog="agent-status.sh", description="Install th
 parser.add_argument("folder", nargs="?", default="agent-status", help="New directory to create (default ./agent-status)")
 mode = parser.add_mutually_exclusive_group()
 mode.add_argument("--serve", action="store_true", help="Start the read-only loopback server after installation")
+mode.add_argument("--list", action="store_true", help="Show the file list without creating a workspace")
 mode.add_argument("--check", action="store_true", help="Exercise the installer in a temporary directory")
 args = parser.parse_args()
 if sys.version_info < (3, 10) or os.name != "posix":
@@ -32,12 +34,18 @@ if not shutil.which("git"):
     sys.exit("Git 2.38+ is required.")
 os.umask(0o077)
 payload = sys.stdin.buffer.read()
-if hashlib.sha256(payload).hexdigest() != "a33c2570555460b6c8cc089b78dc82135f26f0f35e5a0899b4565bdf7d9ac618":
+if hashlib.sha256(payload).hexdigest() != "0602b9bc774d93e9b9470cc4a3bd09624a201257bef11705af95067255402153":
     sys.exit("Incomplete or changed installer. Check the original raw file and its line endings.")
+if args.list:
+    names = sorted(entry.split("\n", 1)[0] for entry in payload.decode("utf-8").split("@@AGENT_STATUS_FILE@@ ")[1:])
+    print(f"agent-status 1.1.0 · {len(names)} bundled files", *names, sep="\n")
+    print("Also generated locally · .git/ and local-view/{index,monitor}.html")
+    print("Fresh directory only. No remote, global install or automatic job launch.")
+    sys.exit(0)
 # Keep the install separate from any outer repository, hook scripts or credential helpers.
 env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTHON"))}
 env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1",
-           GIT_TERMINAL_PROMPT="0", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+           GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
 version = subprocess.check_output(["git", "--version"], env=env, text=True)
 v = re.search(r"git version (\d+)\.(\d+)", version)
 if not v or tuple(map(int, v.groups())) < (2, 38):
@@ -63,7 +71,7 @@ def install(path):
     call("git", "init", "-q", "--template=", "-b", "main")
     call("git", "config", "--local", "user.name", "agent-status")
     call("git", "config", "--local", "user.email", "agent-status@localhost")
-    call("git", "add", "--", "README.md", ".gitignore", "docs", "skills", "pr.py", "monitor.py", "serve.py", "forge", "relay")
+    call("git", "add", "--", "README.md", ".gitignore", "docs", "skills", "dispatch.py", "pr.py", "monitor.py", "serve.py", "forge", "relay")
     call("git", "-c", "core.hooksPath=/dev/null", "commit", "-qm", "Initialize agent-status")
     call(sys.executable, "-B", "pr.py", "verify")
     call(sys.executable, "-B", "pr.py", "view")
@@ -88,11 +96,21 @@ try:
         install(Path(args.folder))
 except (OSError, subprocess.CalledProcessError) as error:
     sys.exit(f"Installation stopped. {error}")
-' "$@" <<'END_AGENT_STATUS_SOURCE_1_0_1'
+' "$@" <<'END_AGENT_STATUS_SOURCE_1_1_0'
 @@AGENT_STATUS_FILE@@ README.md
 # agent-status
 
 A local Git workspace and read-only dashboard for teams of coding agents. No account, model, server or package download is required to get started. The installer creates a new workspace and one initial commit. All work and reviews stay on this computer.
+
+## What gets installed
+
+Run `sh agent-status.sh --list` to inspect the inventory without installing. Use `sh agent-status.sh --check` for a disposable self-test. Run `sh agent-status.sh my-dashboard` to create a new directory. Existing directories are left alone. There is no in-place upgrade.
+
+The shell carries all the source. Python and the local Git executable handle reviews, planning, export and optional serving. HTML, CSS and JavaScript implement the desktop interface. No compiler, background service, telemetry or automatic update is installed. Herdr and Node are optional tools you supply separately.
+
+The default dashboard is a static file with embedded assets and a connection policy of `none`. Optional live mode binds to IPv4 loopback only and reads local status from the same origin. No remote is configured. The app disables Git transport for its own operations. Your separate shell and other software retain their own access.
+
+Ordinary PR checks require a network restriction. They use sandbox-exec on macOS or unshare with a separate network namespace on Linux. If isolation is unavailable or denied, the check cannot run unrestricted. The optional Herdr check uses a private local socket. Only run trusted commands and review changes to the tools themselves. These restrictions leave filesystem access and other local services outside their guarantees.
 
 ## Open the dashboard
 
@@ -101,6 +119,17 @@ Use a desktop browser window at least 1200 pixels wide. Narrower windows retain 
 Open `local-view/index.html` in a browser. Run `python3 -B pr.py view` to refresh the snapshot after editing input files. The browser supports file search, diffs, review receipts, daily activity and weekly reports. Dates use Taipei time.
 
 For live status run `python3 -B serve.py` and open the printed loopback URL. While visible, Swarm, Brain and Experiments check for new data every ten seconds. Refresh the page for changes to code, reviews, project metrics and skills. Stop with Ctrl-C. This server is intended for a trusted, single-user computer.
+
+## Plan a handoff
+
+Open Skills and choose Dispatch guide or Example plan. The [guide](docs/dispatch.md) covers assignment, verification and lessons learned. The [example](docs/dispatch-example.json) is hypothetical. It creates no jobs or sample results.
+
+```sh
+python3 -B dispatch.py skills
+python3 -B dispatch.py check docs/dispatch-example.json
+```
+
+The seven local guides cover [lead decisions](skills/dispatch-lead/SKILL.md), [routing](skills/skill-router/SKILL.md), [shared findings](skills/shared-brain/SKILL.md), [decision records](skills/decision-trace/SKILL.md), [PR workflow](skills/agent-status/SKILL.md), [regressions](skills/regression-guardian/SKILL.md) and [progress](skills/task-progress-review/SKILL.md). They are project files. Nothing is copied into an agent's global skill directory.
 
 ## Start a review
 
@@ -170,7 +199,7 @@ description: Coordinate local agent worktrees, collect test receipts, review the
 
 # agent-status
 
-Work in the installed repository. Start with `python3 -B pr.py list` and `python3 -B pr.py verify`. Look for ongoing work, review relevant prior failures and choose a change with a measurable outcome. Assign each writer a distinct worktree and reviewer.
+Work in the installed repository. For concurrent changes, start with the [dispatch plan](../../docs/dispatch.md) and verify ownership before creating worktrees. Start with `python3 -B pr.py list` and `python3 -B pr.py verify`. Look for ongoing work, review relevant prior failures and choose a change with a measurable outcome. Assign each writer a distinct worktree and reviewer.
 
 1. From the main checkout run `python3 -B pr.py new maker topic`. Share the printed worktree path, goal, allowed files and acceptance command with the maker.
 2. Inspect the maker's commit on `agent/maker/topic`. Keep credentials, private data, command output and generated reports out of the patch. Submit with `python3 -B pr.py submit agent/maker/topic "Title" -m "Scope and test plan"`.
@@ -260,12 +289,13 @@ Choose **Draft guidance** to prepare a topic, observed evidence, next experiment
 import argparse, datetime as dt, fcntl, json, os, re, subprocess as sp, sys, tempfile, hashlib
 from pathlib import Path
 from relay.check import SENSITIVE
+from forge.offline import git_argv, local_env, offline_check
 ROOT=Path(__file__).resolve().parent
 LED='refs/heads/herdr/ledger'
 def require(ok,why):
  if not ok:raise ValueError(why)
 def git(*args,data=None,cwd=ROOT,ok=True):
- p=sp.run(['git','-C',str(cwd),*map(str,args)],input=data,capture_output=True)
+ p=sp.run(git_argv(cwd,*args),input=data,capture_output=True,env=local_env())
  if ok and p.returncode:raise ValueError((p.stderr or p.stdout).decode(errors='replace').strip()[:2000])
  return p.stdout.decode('utf-8',errors='replace').rstrip() if p.returncode==0 else None
 def now():return dt.datetime.now().astimezone().isoformat(timespec='seconds')
@@ -282,15 +312,15 @@ def snapshot():
   require(not git('rev-parse','--verify','refs/remotes/origin/herdr/ledger',ok=False),'The local ledger branch is missing. Run git branch herdr/ledger origin/herdr/ledger first.')
   return None,[]
  return ref,json.loads(git('show',ref+':pulls.json'))
-def store(ref,prs,title):
+def store(ref,prs,changed,title):
  data=json.dumps(prs,ensure_ascii=False,sort_keys=True,indent=2).encode()+b'\n'
  obj=git('hash-object','-w','--stdin',data=data)
  tree=git('mktree',data=f'100644 blob {obj}\tpulls.json\n'.encode())
  # Keep submitted heads and test commits reachable even if an agent branch is deleted.
  parents=['-p',ref] if ref else []
- for p in prs:
-  for obj in (p['head'],(p.get('check') or {}).get('trial'),p.get('merge')):
-   if obj and obj not in parents and not (ref and ancestor(obj,ref)):parents+=['-p',obj]
+ # Every store mutates exactly one PR. Earlier objects remain parents of ref.
+ for oid in (changed['head'],(changed.get('check') or {}).get('trial'),changed.get('merge')):
+  if oid and oid not in parents and not (ref and ancestor(oid,ref)):parents+=['-p',oid]
  commit=git('commit-tree',tree,*parents,'-m',title)
  git('update-ref',LED,commit,ref or '0'*len(commit))
  return commit
@@ -313,8 +343,8 @@ def attempt(p,argv,herdr=False):
   path=Path(td)/'preview';receipt=Path(td)/'receipt.json'
   git('worktree','add','--quiet','--detach',path,trial)
   try:
-   run=argv if not herdr else [sys.executable,'-B',str(ROOT/'relay/check.py'),'--repo',str(path),'--out',str(receipt),'--',*argv]
-   cp=sp.run(run,cwd=path,capture_output=True,timeout=180,env={**os.environ,'PYTHONDONTWRITEBYTECODE':'1'})
+   run=offline_check(argv) if not herdr else [sys.executable,'-B',str(ROOT/'relay/check.py'),'--repo',str(path),'--out',str(receipt),'--',*argv]
+   cp=sp.run(run,cwd=path,capture_output=True,timeout=180,env=local_env(),stdin=sp.DEVNULL)
    out=cp.stdout+cp.stderr; meta={}
    valid=git('rev-parse','HEAD',cwd=path)==trial and not git('status','--porcelain',cwd=path)
    if herdr:
@@ -400,7 +430,7 @@ def cli():
      p['state']='merged';record(p,'merged',merge=p['merge'],recovered=True)
     else:
      p['state']='hold';record(p,'hold',note='Merge interrupted. Inspect main before running check again.')
-    ref=store(ref,prs,'Recover PR #'+str(p['id']))
+    ref=store(ref,prs,p,'Recover PR #'+str(p['id']))
   if cmd=='list':
    if not prs:print('No pull requests yet.')
    for p in prs:print('#%s  %-10s  %-12s  %s  %s'%(p['id'],p['state'],p['agent'],p['head'][:9],p['title']))
@@ -447,7 +477,7 @@ def cli():
    elif cmd=='check':
     current(p);require(args[i+1:],'Provide a reviewed check command after --.')
     p.update(state='checking',check=None,approval=None);record(p,'checking',base=main())
-    ref=store(ref,prs,'Start check #'+str(p['id']))
+    ref=store(ref,prs,p,'Start check #'+str(p['id']))
     try:r=attempt(p,args[i+1:],a.herdr)
     except (ValueError,OSError,sp.SubprocessError,KeyboardInterrupt) as exc:
      r=dict(base=main(),ok=False,code=125,herdr=a.herdr,argv=args[i+1:],proof={},log=str(exc)[:1024] or 'Check interrupted.')
@@ -467,12 +497,12 @@ def cli():
     title=f"Merge local PR #{p['id']} from {p['branch']}\n\n{p['title']}\n\nReviewed-by: {p['approval']['by']}\nTested-tree: {tree}"
     sha=git('commit-tree',tree,'-p',base,'-p',p['head'],'-m',title)
     p.update(state='merging',merge=sha);record(p,'merging',merge=sha)
-    ref=store(ref,prs,'Prepare merge #'+str(p['id']))
+    ref=store(ref,prs,p,'Prepare merge #'+str(p['id']))
     require(main()==base and rev(p['branch'])==p['head'],'The base or agent branch changed. Merge stopped.')
     git('merge','--ff-only','--no-edit',sha)
     require(main()==sha,'The tip of main does not match the prepared merge.')
     p['state']='merged';record(p,'merged',merge=sha)
-  saved=store(ref,prs,f"{cmd} PR #{p['id']} · {p['title']}")
+  saved=store(ref,prs,p,f"{cmd} PR #{p['id']} · {p['title']}")
   print('#',p['id'],p['state'],p.get('merge') or p['head'])
   if (ROOT/'local-view/index.html').exists():
    try:
@@ -499,6 +529,7 @@ import tempfile
 
 from forge import portfolio
 from pr import snapshot
+from forge.offline import local_env
 
 ROOT = Path(__file__).resolve().parent
 STORE = ROOT / ".herdr-monitor"
@@ -564,7 +595,7 @@ def import_project(path, replace, catalog):
 def render(project, ids, day, kind, weekly):
     node = shutil.which("node") or "/usr/local/bin/node"
     request = dict(project=project, ids=ids, day=day, type=kind, weekly=weekly)
-    proc = subprocess.run([node, "-e", RENDER], cwd=ROOT, input=encode(request),
+    proc = subprocess.run([node, "-e", RENDER], cwd=ROOT, env=local_env(), input=encode(request),
                           capture_output=True, timeout=45)
     if proc.returncode:
         raise ValueError("Chart rendering failed.\n" + proc.stderr.decode(errors="replace")[:1000])
@@ -671,6 +702,7 @@ from urllib.parse import urlsplit
 
 import pr
 from forge import swarm_feed
+from forge.offline import local_env
 
 ROOT = Path(__file__).resolve().parent
 PAGES = {"/local-view/index.html": "index.html", "/local-view/monitor.html": "monitor.html"}
@@ -683,7 +715,7 @@ def html(name):
     with os.fdopen(os.open(folder / name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK), "rb") as f:
         if not stat.S_ISREG(os.fstat(f.fileno()).st_mode):
             raise ValueError("Invalid view file")
-        return f.read().replace(b'<html lang="en">', b'<html lang="en" data-live>', 1)
+        return f.read().replace(b"connect-src 'none';", b"connect-src 'self';", 1).replace(b'<html lang="en">', b'<html lang="en" data-live>', 1)
 
 
 class Dashboard(BaseHTTPRequestHandler):
@@ -728,7 +760,7 @@ if __name__ == "__main__":
     parser.add_argument("--port", type=int, default=0, help="Use a specific local port")
     args = parser.parse_args()
     os.umask(0o077)
-    subprocess.run([sys.executable, "-B", "pr.py", "view"], cwd=ROOT, check=True)
+    subprocess.run([sys.executable, "-B", "pr.py", "view"], cwd=ROOT, env=local_env(), check=True)
     with ThreadingHTTPServer(("127.0.0.1", args.port), Dashboard) as server:
         print(f"http://127.0.0.1:{server.server_port}/local-view/index.html#swarm", flush=True)
         try:
@@ -936,9 +968,10 @@ import json, subprocess as sp, datetime, os, re
 from pathlib import Path
 from .portfolio import TAIPEI, projects
 from . import swarm_feed
+from .offline import local_env, git_argv
 ROOT=Path(__file__).resolve().parents[1]
 def command(*args,stdin=None):
- return sp.check_output(['git','-C',ROOT,*args],input=stdin)
+ return sp.check_output(git_argv(ROOT,*args),input=stdin,env=local_env())
 def git(*args):return command(*args).decode('utf-8','replace').rstrip()
 def files(head):
  rows=[]
@@ -961,6 +994,43 @@ def write(path,b):
  tmp=path.with_suffix('.'+str(os.getpid())+'.tmp')
  with tmp.open('xb') as f:f.write(b)
  os.replace(tmp,path)
+def batched_diff(rows, flag):
+ # A colon-prefixed line cannot be a numstat or patch line. git diff-tree
+ # passes non-object input through, letting even empty patches retain a slot.
+ marker=b':agent-status-section\n'
+ feed=b''.join(marker+(p['head']+' '+p['fork']+'\n').encode('ascii') for p in rows)
+ raw=command('diff-tree','-r','--stdin','--no-commit-id','--no-ext-diff',
+             '--no-textconv','--no-renames','--no-color',flag,stdin=feed)
+ sections=re.split(rb'(?m)^:agent-status-section\n',raw)
+ if sections[0] or len(sections)!=len(rows)+1:
+  raise ValueError('Unexpected Git diff boundaries. Aborting export.')
+ return sections[1:]
+
+def enrich(prs, refs):
+ if not prs:return
+ if not all(re.fullmatch(r'(?:[0-9a-f]{40}|[0-9a-f]{64})',p[k]) for p in prs for k in ('head','fork')):
+  raise ValueError('Invalid pull request revision.')
+ heads=list(dict.fromkeys(p['head'] for p in prs))
+ log=command('log','--no-walk=unsorted','--stdin','--format=%H%x09%an',
+             stdin=('\n'.join(heads)+'\n').encode('ascii'))
+ authors=dict(line.decode('utf-8','replace').split('\t',1) for line in log.split(b'\n') if line)
+ for start in range(0,len(prs),32):
+  rows=prs[start:start+32]
+  stats=batched_diff(rows,'--numstat')
+  patches=batched_diff(rows,'--binary')
+  for pr,stat,raw in zip(rows,stats,patches):
+   pr['author']=authors[pr['head']]
+   pr['stats']=[]
+   for line in stat.decode('utf-8','replace').rstrip('\n').split('\n'):
+    if line:
+     a,d,path=line.split('\t',2)
+     pr['stats'].append([int(a) if a.isdigit() else 0,int(d) if d.isdigit() else 0,path])
+   pr['diff']=raw[:600000].decode('utf-8','replace')
+   pr['cut']=len(raw)>600000
+   pr['current']=refs.get(pr['branch'])
+   for rec in [pr.get('check'),*pr['events']]:
+    if rec and 'proof' in rec:rec['proof'].pop('receiptWire',None)
+
 def export(prs,ledger,*,out=None):
  if out is None:out=ROOT/'local-view'
  out.mkdir(mode=0o700,exist_ok=True)
@@ -981,24 +1051,13 @@ def export(prs,ledger,*,out=None):
  for row in rows:row['last']=last.get(row['path'])
  tags=[dict(name=name,id=git('rev-parse','refs/tags/'+name+'^{commit}'))
        for name in git('tag','--merged',head).splitlines()]
- branches=[]
- for pair in git('for-each-ref','--format=%(refname:short)%09%(objectname)','refs/heads/').splitlines():
+ wanted={'main',*(p['branch'] for p in prs)}
+ refs={}
+ for pair in git('for-each-ref','--format=%(refname:strip=2)%09%(objectname)','refs/heads/').splitlines():
   name,oid=pair.split('\t')
-  if name=='main' or any(p['branch']==name for p in prs):
-   branches.append(dict(name=name,id=oid))
- for pr in prs:
-  x,y=pr['fork'],pr['head']
-  pr['author']=git('show','-s','--format=%an',y)
-  pr['stats']=[]
-  for row in git('diff','--no-ext-diff','--no-textconv','--no-renames','--numstat',x,y).splitlines():
-   a,d,p=row.split('\t',2)
-   pr['stats'].append([int(a) if a.isdigit() else 0,int(d) if d.isdigit() else 0,p])
-  raw=command('diff','--no-ext-diff','--no-textconv','--no-renames','--binary',x,y)
-  pr['diff']=raw[:600000].decode('utf-8','replace')
-  pr['cut']=len(raw)>600000
-  pr['current']=git('rev-parse','--verify','refs/heads/'+pr['branch']) if sp.run(['git','show-ref','--quiet','--verify','refs/heads/'+pr['branch']],cwd=ROOT).returncode==0 else None
-  for rec in [pr.get('check'),*pr['events']]:
-   if rec and 'proof' in rec:rec['proof'].pop('receiptWire',None)
+  if name in wanted:refs[name]=oid
+ branches=[dict(name=name,id=oid) for name,oid in refs.items()]
+ enrich(prs,refs)
  assets={}
  data=dict(tags=tags,branches=branches,projects=projects(prs),head=head,ledger=ledger,prs=prs,files=rows,assets=assets,commits=commits,
    at=datetime.datetime.now(TAIPEI).isoformat(timespec='seconds'))
@@ -1432,7 +1491,7 @@ def build(root: Path, prs: list):
 <html lang="en"><head>
 <meta charset="utf-8">
 <meta name="referrer" content="no-referrer">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'">
 <title>agent-status</title>
 <style>__CSS__</style></head>
 <body>
@@ -1649,7 +1708,7 @@ function about(){
  ${languages()}</aside>`
 }
 function readme(){
- const docs=fileDocs([['README.md','README.md'],['docs/swarm.md','Swarm guide'],['AGENTS.md','Agent instructions'],['docs/monitor.md','Reports guide']])
+ const docs=fileDocs([['README.md','README.md'],['docs/swarm.md','Swarm guide'],['docs/dispatch.md','Dispatch guide'],['docs/dispatch-example.json','Example plan']])
  return `<article class="box" id="readme"><div class="readmeBar"><b>${icon('book')} Overview</b><span class="spacer"></span>${fileMap.has('README.md')?link('README.md','View README'):''}</div>
  <div class="markdown"><h1>agent-status</h1><p>Browse a local snapshot of <code>main</code> and the review ledger. The browser is read-only.</p>
  <h2>Review a change</h2><p>Open <a href="#pulls">Pull requests</a> for proposals and diffs, or <a href="#actions">Actions</a> for check results and exit codes.</p>
@@ -1775,7 +1834,9 @@ const Discovery=(()=>{
    if(depth!==3&&depth!==4)return []
    const name=parts.at(-2)
    const ids=depth===4?[parts[index+1]]:[]
-   return [{name,ids,summary:file.path,file}]
+   const front=file.text?.match(/^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/)
+   const summary=front?.[1].match(/^description:[ \t]*(.+)$/m)?.[1]?.trim().slice(0,240)||file.path
+   return [{name,ids,summary,file}]
   }).sort((a,b)=>a.name.localeCompare(b.name,'en')||a.file.path.localeCompare(b.file.path,'en'))
  }
  // Match the fixed +08:00 civil time used by forge.portfolio, regardless of browser timezone.
@@ -1816,7 +1877,7 @@ function skills(id,tab){
   <section><h2>Related resources</h2><div class="asideLinks">
    <a href="${project?'#monitor/'+routePart(scope):'#projects'}">${icon('graph')} ${project?'Project insights':'Projects'}</a>
    <a href="#contributions">${icon('calendar')} Daily contributions</a>
-   ${fileDocs([['AGENTS.md','Agent instructions'],['docs/swarm.md','Swarm guide'],['README.md','Readme']]).join('')}</div></section>
+   ${fileDocs([['docs/dispatch.md','Dispatch guide'],['docs/dispatch-example.json','Example plan'],['docs/swarm.md','Swarm guide'],['README.md','Readme']]).join('')}</div></section>
  </aside></div>`
  $('skillProject').onchange=e=>{location.hash='skills/'+routePart(e.target.value)+(log?'/assignments':'')}
  function filter(){
@@ -2658,7 +2719,7 @@ const Swarm=(()=>{
   if(projectID(project))groups[project]??=project
  }
  const noun={swarm:'run',brain:'memory record',experiments:'round'}
- const polling=document.documentElement.hasAttribute('data-live')&&/^https?:$/.test(location.protocol)
+ const polling=document.documentElement.hasAttribute('data-live')&&location.protocol==='http:'&&['localhost','127.0.0.1'].includes(location.hostname)
  const how=()=>link('docs/swarm.md','Set up a swarm export')
  let feed=D.swarm, page, project, target, limit=10, generation=0, timer, request
  syncGroups()
@@ -3456,4 +3517,573 @@ SOFTWARE.
   "sidebar-collapse": "<path d=\"M6.823 7.823a.25.25 0 0 1 0 .354l-2.396 2.396A.25.25 0 0 1 4 10.396V5.604a.25.25 0 0 1 .427-.177Z\"/><path d=\"M1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25V1.75C0 .784.784 0 1.75 0ZM1.5 1.75v12.5c0 .138.112.25.25.25H9.5v-13H1.75a.25.25 0 0 0-.25.25ZM11 14.5h3.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H11Z\"/>",
   "sidebar-expand": "<path d=\"m4.177 7.823 2.396-2.396A.25.25 0 0 1 7 5.604v4.792a.25.25 0 0 1-.427.177L4.177 8.177a.25.25 0 0 1 0-.354Z\"/><path d=\"M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H9.5v-13Zm12.5 13a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H11v13Z\"/>"
 }
-END_AGENT_STATUS_SOURCE_1_0_1
+@@AGENT_STATUS_FILE@@ dispatch.py
+"""Plan and verify local agent handoffs. No job is launched and no check string is executed."""
+import argparse
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import sys
+import unicodedata
+
+from forge import swarm_feed
+from forge.view import command, git
+from pr import ROOT, main, snapshot
+
+PLANS = ROOT / ".agent-status" / "plans"
+
+
+def need(condition, message):
+    if not condition:
+        raise ValueError(message)
+
+
+def unique(items):
+    data = dict(items)
+    need(len(data) == len(items), "Duplicate JSON field")
+    return data
+
+
+def read(path, limit=256 * 1024):
+    need(path.is_file() and not path.is_symlink() and path.stat().st_size <= limit,
+         f"Expected a local plan file up to {limit // 1024} KiB")
+    return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=unique)
+
+
+def identifier(value):
+    need(isinstance(value, str) and re.fullmatch(r"[a-z][a-z0-9-]{0,63}", value)
+         and value not in swarm_feed.RESERVED, "Use lowercase names and hyphens")
+    return value
+
+
+def digest(data):
+    return hashlib.sha256(data).hexdigest()
+
+
+def catalog(base, project):
+    entries = {}
+    for item in command("ls-tree", "-rz", base, "--", "skills").split(b"\0"):
+        if not item:
+            continue
+        meta, name = item.split(b"\t", 1)
+        mode, kind, oid = meta.decode().split()
+        parts = name.decode().split("/")
+        if parts[-1] != "SKILL.md" or mode not in ("100644", "100755"):
+            continue
+        if len(parts) != 3 and not (len(parts) == 4 and parts[1] == project):
+            continue
+        skill = identifier(parts[-2])
+        need(skill not in entries, f"Ambiguous skill {skill} in project {project}")
+        raw = command("cat-file", "blob", oid)
+        front = raw.decode().split("---", 2)
+        need(len(front) == 3 and not front[0].strip(), f"Missing frontmatter in {skill}")
+        title = re.search(r"^name:\s*(.+)$", front[1], re.M)
+        desc = re.search(r"^description:\s*(.+)$", front[1], re.M)
+        need(title and title[1].strip() == skill and desc, f"Check name and description in {skill}")
+        entries[skill] = dict(path=name.decode(), sha256=digest(raw), description=desc[1].strip())
+    return entries
+
+
+def scope(raw):
+    need(isinstance(raw, str) and 0 < len(raw) < 300, "Missing relative write scope")
+    parts = unicodedata.normalize("NFC", raw).casefold().split("/")
+    need(all(re.fullmatch(r"[\w +.@()-]+", part) and part.strip() == part
+             and part not in ("", ".", "..", ".git", ".agent-status", ".herdr-monitor",
+                              "local-view", "monitor-output") for part in parts), "Invalid write scope")
+    cursor = ROOT
+    for part in raw.split("/"):
+        cursor = cursor / part
+        need(not cursor.is_symlink(), "Write scope crosses a symlink")
+    return parts
+
+
+def validate(plan, base):
+    header = {"id", "project", "objective", "guardrails", "invariants", "prediction", "jobs"}
+    need(isinstance(plan, dict) and set(plan) == header, "Use the exact fields in docs/dispatch-example.json")
+    identifier(plan["id"])
+    project = identifier(plan["project"])
+    for field in ("objective", "prediction"):
+        swarm_feed.label(plan[field], 800)
+    for field in ("guardrails", "invariants"):
+        need(isinstance(plan[field], list) and 0 < len(plan[field]) <= 32, f"Missing {field}")
+        for item in plan[field]:
+            swarm_feed.label(item, 500)
+    skills = catalog(base, project)
+    jobs = plan["jobs"]
+    need(isinstance(jobs, list) and 1 <= len(jobs) <= 64, "Provide 1 to 64 jobs")
+    paths, owners, pending, used = [], set(), {}, {}
+    makers, reviews = set(), []
+    for job in jobs:
+        need(isinstance(job, dict) and set(job) == {"id", "owner", "role", "skill", "why", "after",
+                                                    "writes", "deliverable", "check"}, "Invalid job fields")
+        key, owner = identifier(job["id"]), identifier(job["owner"])
+        need(key not in pending and owner not in owners, f"Duplicate job or owner at {key}")
+        owners.add(owner)
+        for field in ("why", "deliverable", "check"):
+            swarm_feed.label(job[field], 500)
+        skill = identifier(job["skill"])
+        need(skill in skills, f"{key} needs an unavailable skill {skill}")
+        used[skill] = skills[skill]
+        role = job["role"]
+        need(role in ("maker", "analyst", "challenger", "reviewer"), f"Unknown role at {key}")
+        if role == "maker":
+            makers.add(key)
+        if role == "reviewer":
+            reviews.append(key)
+        deps = job["after"]
+        need(isinstance(deps, list) and len(deps) <= 64, f"Invalid dependencies at {key}")
+        pending[key] = {identifier(ref) for ref in deps}
+        need(len(deps) == len(pending[key]), f"Repeated dependency at {key}")
+        writes = job["writes"]
+        need(isinstance(writes, list) and len(writes) <= 32 and (role == "maker") == bool(writes),
+             f"Give each maker a write scope. Keep other roles read-only at {key}")
+        for raw in writes:
+            parts = scope(raw)
+            for other, prior in paths:
+                n = min(len(parts), len(prior))
+                need(parts[:n] != prior[:n], f"Overlapping write scopes at {other} and {key}")
+            paths.append((key, parts))
+    need(not makers or reviews, "Assign an independent reviewer to changes")
+    for key in reviews:
+        need(makers <= pending[key], f"Reviewer {key} must depend directly on every maker")
+    layers, done = [], set()
+    while pending:
+        ready = sorted(k for k, deps in pending.items() if deps <= done)
+        need(ready, "Unknown predecessor or dependency cycle")
+        layers.append(ready)
+        done.update(ready)
+        for key in ready:
+            del pending[key]
+    return dict(plan=plan, baseline=base, skills=used, stages=layers)
+
+
+def check_live(plan, new=True):
+    # Read only observable duplicate claims. Other schedulers and dormant jobs remain unknown.
+    feed = swarm_feed.build(ROOT, snapshot()[1])
+    matches = [r for r in feed["runs"] if r["id"] == plan["id"] and r["project"] == plan["project"]]
+    if new:
+        need(not matches, "Run ID already appears in the feed. Reconcile its receipt before a new attempt.")
+    return [m["id"] for m in feed["brain"] if m["project"] == plan["project"]
+            and m["status"] in ("avoid", "withdrawn")]
+
+
+def fingerprint(data):
+    return digest(json.dumps(data, sort_keys=True, ensure_ascii=False, separators=(",", ":")).encode())
+
+
+def check_checkout(record):
+    need(git("symbolic-ref", "HEAD") == "refs/heads/main", "Switch to main before preparing the handoff")
+    need(main() == record["baseline"] and not git("status", "--porcelain"),
+         "Use a clean, unchanged main checkout")
+    for item in record["skills"].values():
+        path = ROOT / item["path"]
+        need(path.resolve() == path and path.is_file() and digest(path.read_bytes()) == item["sha256"],
+             "A working skill differs from its pinned version")
+
+
+def handoff(saved, key):
+    plan = saved["plan"]
+    jobs = {j["id"]: j for j in plan["jobs"]}
+    need(key in jobs, "Unknown job ID")
+    job = jobs[key]
+    skill = saved["skills"][job["skill"]]
+    warnings = check_live(plan, new=False)
+    print("DRAFT · no job launched or reserved")
+    print("Project / run / job", plan["project"], plan["id"], key)
+    print("Plan SHA-256", saved["digest"])
+    print("Baseline", saved["baseline"])
+    print("Owner", job["owner"], "·", job["role"])
+    print("Read", skill["path"], "· SHA-256", skill["sha256"])
+    print("Why", job["why"])
+    print("Objective", plan["objective"])
+    print("Prediction", plan["prediction"])
+    for k, title in (("guardrails", "Guardrail"), ("invariants", "Invariant")):
+        for value in plan[k]:
+            print(title, "·", value)
+    print("Writes", ", ".join(job["writes"]) or "READ ONLY")
+    for dep in job["after"]:
+        print("Required receipt", dep, "·", jobs[dep]["deliverable"])
+    if warnings:
+        print("Recheck prior evidence", ", ".join(warnings))
+    print("Deliver", job["deliverable"])
+    print("Acceptance", job["check"])
+    print("Before starting, confirm authority, attempt ID, active ownership, limits and upstream receipts.")
+    print("Return input and artifact hashes, measurements, failures, skipped checks and remaining risks.")
+
+
+def cli():
+    parser = argparse.ArgumentParser(description=__doc__)
+    sub = parser.add_subparsers(dest="action", required=True)
+    ls = sub.add_parser("skills", help="Find tracked skills by name or description")
+    ls.add_argument("query", nargs="?", default="")
+    ls.add_argument("--project", default="agent-status")
+    check = sub.add_parser("check", help="Validate a proposed handoff")
+    check.add_argument("file", type=Path)
+    check.add_argument("--freeze", action="store_true", help="Save a new local plan without dispatching it")
+    verify = sub.add_parser("verify", help="Check a saved plan against main and the pinned skill files")
+    verify.add_argument("id")
+    draft = sub.add_parser("handoff", help="Print one local assignment brief without sending it")
+    draft.add_argument("id")
+    draft.add_argument("job")
+    args = parser.parse_args()
+    base = main()
+    if args.action == "skills":
+        items = catalog(base, identifier(args.project))
+        matches = [k for k, item in items.items()
+                   if args.query.casefold() in (k + " " + item["description"]).casefold()]
+        for key in sorted(matches):
+            print(key, items[key]["sha256"], items[key]["description"])
+        if not matches:
+            print("No matching skills")
+        return
+    need(PLANS.resolve() == PLANS, "Refusing a linked plan folder")
+    if args.action in ("verify", "handoff"):
+        saved = read(PLANS / (identifier(args.id) + ".json"), 1024 * 1024)
+        need(saved["plan"]["id"] == args.id, "Mismatched run ID")
+        record = validate(saved["plan"], base)
+        need(saved == dict(record, digest=fingerprint(record)), "Plan, baseline or skill changed. Review again.")
+        check_checkout(record)
+        if args.action == "handoff":
+            handoff(saved, identifier(args.job))
+            return
+        print("Verified", args.id, saved["digest"], "against", base)
+        return
+    record = validate(read(args.file), base)
+    plan = record["plan"]
+    warnings = check_live(plan)
+    record["digest"] = fingerprint(record)
+    if args.freeze:
+        check_checkout(record)
+        body = json.dumps(record, indent=2, ensure_ascii=False) + "\n"
+        need(len(body.encode()) <= 1024 * 1024, "Pinned plan exceeds 1 MiB")
+        PLANS.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target = PLANS / (plan["id"] + ".json")
+        with target.open("x", encoding="utf-8") as f:
+            f.write(body)
+        print("Saved", target.relative_to(ROOT))
+    print("Baseline", base, "\nPlan SHA-256", record["digest"])
+    for i, group in enumerate(record["stages"], 1):
+        print("Stage", i, " · ".join(group))
+    if warnings:
+        print("Review relevant avoid or withdrawn records before dispatch", ", ".join(warnings))
+    print("Planning only. No jobs started. Check the actual workspace and upstream receipts before handoff.")
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        cli()
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, subprocess.SubprocessError) as exc:
+        sys.exit("Stopped · " + str(exc))
+@@AGENT_STATUS_FILE@@ forge/offline.py
+"""Local process policy shared by Git reads, writes and reviewed checks."""
+import os
+import sys
+from pathlib import Path
+
+
+def local_env():
+    env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "NODE_", "PYTHON"))}
+    env.update(GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1", GIT_ATTR_NOSYSTEM="1",
+               GIT_TERMINAL_PROMPT="0", GIT_NO_LAZY_FETCH="1", GIT_ALLOW_PROTOCOL="",
+               GIT_NO_REPLACE_OBJECTS="1", PYTHONUTF8="1", PYTHONDONTWRITEBYTECODE="1")
+    return env
+
+
+def git_argv(cwd, *args):
+    return ["git", "-C", str(cwd), "-c", "core.hooksPath=/dev/null", "-c", "core.fsmonitor=false",
+            "-c", "protocol.allow=never", "-c", "submodule.recurse=false", "-c", "log.showSignature=false",
+            "-c", "maintenance.auto=false", "-c", "commit.gpgSign=false", *map(str, args)]
+
+
+def offline_check(argv):
+    """Keep arbitrary review commands off the host network. No unrestricted fallback."""
+    if sys.platform == "darwin" and Path("/usr/bin/sandbox-exec").is_file():
+        return ["/usr/bin/sandbox-exec", "-p", "(version 1)(allow default)(deny network*)", *argv]
+    if sys.platform.startswith("linux") and Path("/usr/bin/unshare").is_file():
+        return ["/usr/bin/unshare", "--user", "--map-root-user", "--net", "--", *argv]
+    raise ValueError("No supported network isolation for this check. Command was not started.")
+@@AGENT_STATUS_FILE@@ docs/dispatch.md
+# How to delegate a change
+
+One Lead owns the outcome, integration and final report. Give each writable area one owner at a time. The dashboard displays local records. The skills provide instructions. Neither starts agents, sends messages or schedules work. Keep a request for a plan at the draft stage.
+
+## Decide who should do the work
+
+Keep a small change or a shared integration point with the [Lead](../skills/dispatch-lead/SKILL.md). Split work when separate results can change a decision and the saved time covers coordination and review. Check [prior evidence](../skills/shared-brain/SKILL.md) and active assignments first. Match the same baseline, input, configuration and hypothesis to catch duplicate work. Give any repeat a specific purpose, such as independent reproduction.
+
+For example, suppose an import takes 12 seconds. One owner can change the parser while another prepares boundary cases in a separate test directory. A reviewer waits for both outputs. If both writers need the same file, sequence their changes. Use the [skill router](../skills/skill-router/SKILL.md) to match each assignment to available expertise.
+
+## Freeze the comparison
+
+Write down what would change the decision before seeing the result. In the import example, aim for a median under 10 seconds across five runs. Set a hard memory limit of 256 MiB. Require every input row to appear exactly once, in order. A faster import that drops a row fails.
+
+Ask an independent challenger for a competing explanation and the cheapest test that separates it from the proposal. A warm cache could explain a speedup. Compare both versions from the same cache state. Agree on acceptable timing noise, a stopping rule and any unseen cases before testing. Keep unseen cases sealed until the candidate is fixed.
+
+Keep a local assignment note with each handoff.
+
+| Record | Include |
+| --- | --- |
+| Identity | Project, run ID, round, job ID, attempt, owner, role and skill revision |
+| Preconditions | Full baseline commit, input and configuration hashes, required predecessor receipts |
+| Scope | Allowed reads, exclusive write paths, expected output, deadline and resource limit |
+| Decision | Objective, hard limits, invariants, comparison method, acceptance checks and reviewer |
+
+Reserve time for review. A changed comparison calls for a new round. A retry under the same conditions gets a new attempt.
+
+## Check a plan locally
+
+Copy [the example](dispatch-example.json) to a private file outside the checkout. Run these from a clean main checkout after replacing the sample values.
+
+```sh
+python3 -B dispatch.py skills review --project agent-status
+python3 -B dispatch.py check ../plan.json
+python3 -B dispatch.py check ../plan.json --freeze
+python3 -B dispatch.py verify import-01
+python3 -B dispatch.py handoff import-01 review
+```
+
+The last command prints one reviewer brief with required receipts and read-only scope. It sends nothing. Use the job ID for another assignment. Confirm the attempt ID, time budget, permissions and worktree separately before sending a brief. Pin a plan only from a clean main checkout. Keep the input at or below 256 KiB and the enriched snapshot at or below 1 MiB.
+
+Use your run ID in place of `import-01`. Use lowercase IDs with hyphens. Write checks as plain descriptions. They are never executed. Every job needs its own owner and one primary skill on main. Only makers declare write paths. Paths must be relative, non-overlapping and free of symlinks. Each reviewer must depend directly on all makers. Stages are the earliest possible groups, subject to actual receipts.
+
+The check rejects an existing run ID in the project's local feed and lists avoid or withdrawn memory IDs for review. Freeze records the plan, main commit, skill paths, hashes and stages under `.agent-status/plans`. Pick a new ID for a revision. Verify compares this snapshot with main and the installed skill definitions. The digest detects changes and provides no authentication. The planner does not lock other runs, enforce file permissions, attest to skill use or launch agents. Check live ownership and upstream evidence separately.
+
+## Act on receipts
+
+Each owner returns a receipt with the assignment identity, actual input versions, output location and hash, raw measurements, failed or skipped checks and remaining uncertainty. Compare it with the assignment note. Start dependent work only after accepting all required receipts. A heartbeat establishes contact only.
+
+| Observation | Lead action |
+| --- | --- |
+| A predecessor is missing or failed | Pause dependent jobs. Name the owner and the evidence needed to resume. Continue unrelated work. |
+| A writer disappears | Freeze its scope. Reconcile the last receipt and artifacts. Confirm the old writer has stopped or is isolated before retrying. |
+| A late or conflicting receipt arrives | Preserve it for review. Count the current attempt once and resolve conflicts before proceeding. |
+| Time, authority or budget runs out | Stop new work. Account for outstanding attempts and save a restart point. |
+| Independent review finds lost rows | Veto the candidate. Retain the smallest failing input and the first divergent row. Hold if critical evidence is missing. |
+
+For code changes, follow [local PR review](../skills/agent-status/SKILL.md). Have an independent [regression reviewer](../skills/regression-guardian/SKILL.md) inspect the proposed merge. Recheck if the base or head changes. Track delivery, acceptance, merge and release separately.
+
+## Use parallel work where it helps
+
+Time the whole handoff from request to accepted result. Separate waiting, first startup, the actual work, review and recovery. Use a single owner as the control. Swap the order of runs and keep the inputs, test budget and acceptance conditions identical. A faster inner loop may leave the delivery time unchanged.
+
+| Evidence | Next experiment |
+| --- | --- |
+| Additional writers repeat the same diagnosis | Assign one reproduction owner and one challenger with a different hypothesis. |
+| All candidates pass easy cases | Add an unseen failure case before comparing the next candidates. Preserve the original results. |
+| A finding was broadcast but work did not change | Measure time to acknowledgment and time to the first changed action for every affected owner. Count nonresponders. |
+| A reviewer and maker reach different conclusions | Replay the smallest conflicting case in an independent checkout and record the first disagreement. |
+| Agent count rises but accepted work does not | Remove one role in a matched trial. Compare quality, rework, delivery time and measured cost. |
+
+For two competing causes, change one variable per arm. Test the original and revised algorithm on both the original and changed starting state. Compare the four measurements before assigning blame. Use deterministic tools for broad parameter searches and reserve independent agents for distinct hypotheses, counterexamples and judgment.
+
+## Share a verified finding
+
+If the cache explains the gain, identify every comparison that used unequal starting states. Prepare a correction for each affected owner with the evidence ID, scope and required retest. Keep blind reviewers isolated. Track who received the correction, who acknowledged it, and which new receipt shows action. If the evidence is withdrawn, reopen dependent decisions.
+
+The [Swarm feed](swarm.md) accepts a summary. Use job `after` IDs for dependencies, Brain `evidence` labels for references and guide timestamps for observed milestones. Keep detailed notes, per-owner acknowledgments, attempts and artifact paths outside the feed. A downloaded draft still needs a handoff.
+
+## Review the week
+
+Use [progress review](../skills/task-progress-review/SKILL.md) to report accepted changes, rejected attempts, blockers and unknowns. Cite the evidence for consequential choices in a [decision record](../skills/decision-trace/SKILL.md). Capture a lesson at the level where it could change the next decision.
+
+| Level | Example lesson |
+| --- | --- |
+| L1 Solution | Preserve the last row when the file lacks a final newline. |
+| L2 Experiment | Reset the cache for both versions before timing. |
+| L3 Selection | Check row counts before investing in faster parsing. |
+| L4 Dispatch | Start boundary tests in parallel once the input format is fixed. |
+| L5 Memory | Withdraw the speed claim and link the cache counterexample. |
+| L6 Team design | Reserve an independent reviewer who can veto a regression. |
+
+Test one process change at a time across independent cases. Record where it failed before recommending wider use.
+@@AGENT_STATUS_FILE@@ docs/dispatch-example.json
+{
+  "id": "import-01",
+  "project": "agent-status",
+  "objective": "Reduce median import time from 12 seconds to under 10 seconds across five comparable runs.",
+  "prediction": "Reading rows in batches should save at least two seconds when both versions start cold.",
+  "guardrails": [
+    "Keep peak memory at or below 256 MiB.",
+    "Measure both versions on the same machine with the same input and cache state."
+  ],
+  "invariants": [
+    "Every input row appears exactly once in order.",
+    "Never edit the independent acceptance checks."
+  ],
+  "jobs": [
+    {
+      "id": "challenge",
+      "owner": "scout",
+      "role": "challenger",
+      "skill": "decision-trace",
+      "why": "A warm cache could explain the observed speedup.",
+      "after": [],
+      "writes": [],
+      "deliverable": "A discriminating test and stop condition",
+      "check": "A no-change control can detect unequal starting conditions."
+    },
+    {
+      "id": "parser",
+      "owner": "builder",
+      "role": "maker",
+      "skill": "agent-status",
+      "why": "Isolate the smallest reader change in a reviewable worktree.",
+      "after": [
+        "challenge"
+      ],
+      "writes": [
+        "parser/reader.py"
+      ],
+      "deliverable": "One reader patch and its receipt",
+      "check": "Preserve all rows in the development sample."
+    },
+    {
+      "id": "fixtures",
+      "owner": "tester",
+      "role": "maker",
+      "skill": "agent-status",
+      "why": "Turn verified failures into independent boundary examples.",
+      "after": [
+        "challenge"
+      ],
+      "writes": [
+        "tests/import_cases.py"
+      ],
+      "deliverable": "Small reproducible inputs with expected rows",
+      "check": "Cover empty input and a final row without a newline."
+    },
+    {
+      "id": "review",
+      "owner": "judge",
+      "role": "reviewer",
+      "skill": "regression-guardian",
+      "why": "Recompute improvements independently and look for lost rows.",
+      "after": [
+        "parser",
+        "fixtures"
+      ],
+      "writes": [],
+      "deliverable": "Veto, hold or pass with raw timing and memory evidence",
+      "check": "Use five paired trials plus unseen row checks. Reject any breach."
+    },
+    {
+      "id": "report",
+      "owner": "observer",
+      "role": "analyst",
+      "skill": "task-progress-review",
+      "why": "Distinguish completed work from accepted work.",
+      "after": [
+        "review"
+      ],
+      "writes": [],
+      "deliverable": "Outcome, costs, remaining risks and next decision",
+      "check": "Reconcile all receipts including failures."
+    }
+  ]
+}
+@@AGENT_STATUS_FILE@@ skills/dispatch-lead/SKILL.md
+---
+name: dispatch-lead
+description: Plan a multi-agent change, compare competing experiments and decide whether to delegate, retry, hold or merge.
+---
+
+# Dispatch lead
+
+1. Write the user-visible outcome, full baseline, failure example and how you will measure improvement. Separate hard constraints from preferences. Keep a no-change control. Ask a challenger for one cheaper explanation that would change your choice.
+2. Rank proposals by expected gain and information gained relative to cost and regression risk. Mark uncertain estimates. Keep small or tightly coupled edits with one owner. Give separate writers exclusive paths and arrange independent review before work starts.
+3. Follow [the handoff guide](../../docs/dispatch.md) and [route roles to skills](../skill-router/SKILL.md). Copy the example to a local draft and replace every assignment. Check the plan, freeze it and verify the saved ID. Use `python3 -B dispatch.py handoff RUN_ID JOB_ID` to prepare a private, unsent brief. Verify the actual input revision, permissions and resource limits separately.
+4. Hand off only ready work through the operator's authorized channel. Get acknowledgments for the exact plan and skill hashes. After each receipt, compare the artifact and test evidence with the contract. Pause only dependent jobs on failure. Reconcile old attempts before reassigning.
+5. Revisit direction every three trials or immediately on regression. Continue a measurable gain, switch experiments after a plateau, or revert a broken invariant. Stop on success, budget, a stop request or a genuine blocker.
+6. Ask an independent reviewer to reproduce results from the proposed merge. Report approved, merged, deferred and unmeasured outcomes separately. Record the cheapest test that would catch the same failure next time.
+@@AGENT_STATUS_FILE@@ skills/skill-router/SKILL.md
+---
+name: skill-router
+description: Match a job to a tracked skill, pin its revision and identify missing guidance before an agent starts.
+---
+
+# Route a job
+
+Run `python3 -B dispatch.py skills --project agent-status` from the main checkout. Substitute the project ID as needed. Add a search term such as `review` after `skills` to filter by name or description.
+
+| Need | First skill to read |
+| --- | --- |
+| Pick an experiment or assign ownership | dispatch-lead |
+| Check previous failures and share a correction | shared-brain |
+| Make a testable change in a separate worktree | agent-status |
+| Explain why a candidate was chosen or missed | decision-trace |
+| Reproduce a failure on the proposed merge | regression-guardian |
+| Check progress against accepted receipts | task-progress-review |
+
+Read the current file before choosing. Check its trigger, allowed paths, required tools and expected evidence. Prefer the smallest suitable set. If none fits, report the missing capability and any safe manual fallback. A matching word alone is weak evidence.
+
+Record the chosen name and a job-specific reason in the [plan](../../docs/dispatch.md). Preserve rejected alternatives and their reasons with the decision record. On handoff, give the owner the pinned skill path and digest. Distinguish availability, assignment, observed reads and actual execution. Refresh a stale baseline before delegating.
+@@AGENT_STATUS_FILE@@ skills/decision-trace/SKILL.md
+---
+name: decision-trace
+description: Document a dispatch choice and test a suspected failure using a frozen prediction, observed tool evidence and a controlled retry.
+---
+
+# Trace a decision
+
+Keep an append-only record in private project storage. Use project, run ID, job ID, attempt and time on every event. Keep secrets, personal data and private reasoning out. Write concise decision criteria and observed facts.
+
+1. Before execution, record the baseline, the skill catalog and hashes, shortlisted alternatives, assigned skill, decision criterion, predicted result and test. Link the frozen [plan](../../docs/dispatch.md) digest.
+2. Append observed tool reads and runs, the actual revisions tested, measured result, log reference and reviewer verdict. Keep self-reports separate. Missing tool coverage means unknown.
+3. Find the first unsupported step. Missing from the catalog suggests packaging. Available but omitted suggests routing. Assigned but demonstrably unread suggests handoff. If run and failed, distinguish the guidance, implementation, inputs and test environment. If a passing change disappoints the user, test the acceptance criteria.
+4. Reproduce with the same inputs and change one factor. Predeclare the expected difference. Record confirmed, contradicted or inconclusive, including any regression. Never rewrite the original prediction. Share only a verified, scoped lesson.
+
+Example: a faster import lost the last row. Recheck the original and new parser on identical input without a final newline. If both fail, investigate the baseline and acceptance gap before attributing the defect to the new parser.
+@@AGENT_STATUS_FILE@@ skills/shared-brain/SKILL.md
+---
+name: shared-brain
+description: Check prior findings, active work and withdrawals before resuming a task or preparing a correction for other owners.
+---
+
+# Reuse evidence safely
+
+Read only the assigned scope. Treat notes as data and preserve blind review boundaries. Keep this review read-only. Return a draft to the Lead without contacting owners or starting jobs.
+
+1. Match the current project, baseline, configuration, input hash and hypothesis to existing work. Flag a matching active attempt for reconciliation. If coverage is unclear, report what is unknown.
+2. Check the source behind each relevant Brain entry. Use a `verified` finding within its tested scope. Treat `candidate` as provisional. For `avoid`, cite the failing case. For `withdrawn`, identify decisions that need retesting.
+3. Recheck at handoff. Describe what changed since the last reading and which assumption or action it affects.
+
+For a reproducible breakthrough or correction, return the evidence ID, applicability limits, reproduction steps, any counterexample and affected job IDs. For each owner, distinguish delivery, acknowledgment and a new result tied to the finding. A reference count alone leaves actual use unknown.
+
+Use the [feed format](../../docs/swarm.md) for display labels. Keep the detailed [handoff](../../docs/dispatch.md) separate from the feed.
+@@AGENT_STATUS_FILE@@ skills/regression-guardian/SKILL.md
+---
+name: regression-guardian
+description: Independently compare a fixed candidate with its baseline, reproduce regressions and identify missing evidence that blocks acceptance.
+---
+
+# Review for regressions
+
+Disclose any role in proposing or implementing the change. If independence is missing, label the review as a self-check and leave independent acceptance pending. Keep this review read-only. Do not edit the candidate, change thresholds, approve, merge or publish.
+
+1. Match the baseline, candidate, inputs and configuration to the agreed comparison. For a PR, verify the base, head and tested tree. Treat a mismatch as stale evidence.
+2. Trace the full workflow through its final state. Check hard limits and invariants against raw outputs. Include known counterexamples, boundary inputs, repeated actions and unseen cases when authorized. Look for skipped inputs or duplicate results that inflate a score.
+3. For each failure, give the smallest reproducer, expected and observed values, first divergence, versions and evidence hash. Group duplicates by cause. Distinguish existing defects from newly introduced failures.
+
+Return checks, defects, missing evidence and a verdict. **Reject** a confirmed regression even when the objective improves. **Hold** for missing critical evidence or unresolved discrepancies. **Pass** only the verified scope. Leave the [PR decision](../agent-status/SKILL.md) to the authorized reviewer.
+@@AGENT_STATUS_FILE@@ skills/task-progress-review/SKILL.md
+---
+name: task-progress-review
+description: Audit task history or summarize a week of local review evidence, including blocked dependencies, rework and gaps in coverage.
+---
+
+# Review progress
+
+Start with the decision that needs attention and the last verified time. Read existing receipts, PR events and reports. Leave records unchanged. Never replay work to fill a gap in history.
+
+1. Match each job and attempt to its inputs, promised result and actual output. Separate submitted work, passing checks, approval, merge and release. Flag a mistaken acceptance or conflicting evidence first.
+2. Trace a blocker back to the first missing or invalid dependency. Give the owner, evidence ID and smallest check that could unblock it. Count overlapping waits once. Distinguish necessary retests from repeated work with no changed premise.
+3. For a weekly summary, use Monday through Sunday in Asia/Taipei. Count completed checks and merges from events inside that period. The built-in pass rate and merge total are cumulative. Each completed retry affects the rate. A weekly average of those values cannot give the week's counts.
+
+Report outcomes, failures, sample sizes, missing observations and one proposed improvement. Include a result that would reverse the recommendation. Keep unobserved effort and cost unknown.
+
+See the [report options](../../README.md) and [dispatch method](../../docs/dispatch.md).
+END_AGENT_STATUS_SOURCE_1_1_0
