@@ -1,5 +1,6 @@
 #!/bin/sh
-# agent-status 1.0.0 | Local Git reviews, live agent status, skills and weekly reports
+# agent-status 1.0.1 | Local Git reviews, live agent status, skills and weekly reports
+# Desktop dashboard for browser windows 1200px or wider.
 # Run with sh agent-status.sh [--serve] [NEW_DIRECTORY]
 # Self-test with sh agent-status.sh --check
 # Requires macOS or Linux, Python 3.10+ and Git 2.38+. See the embedded README below.
@@ -31,7 +32,7 @@ if not shutil.which("git"):
     sys.exit("Git 2.38+ is required.")
 os.umask(0o077)
 payload = sys.stdin.buffer.read()
-if hashlib.sha256(payload).hexdigest() != "35424614da0bb93dad0387bba12e83f2f823acb118ee20a85db1ae36a10ffc71":
+if hashlib.sha256(payload).hexdigest() != "a33c2570555460b6c8cc089b78dc82135f26f0f35e5a0899b4565bdf7d9ac618":
     sys.exit("Incomplete or changed installer. Check the original raw file and its line endings.")
 # Keep the install separate from any outer repository, hook scripts or credential helpers.
 env = {k: v for k, v in os.environ.items() if not k.startswith(("GIT_", "PYTHON"))}
@@ -87,13 +88,15 @@ try:
         install(Path(args.folder))
 except (OSError, subprocess.CalledProcessError) as error:
     sys.exit(f"Installation stopped. {error}")
-' "$@" <<'END_AGENT_STATUS_SOURCE_1_0_0'
+' "$@" <<'END_AGENT_STATUS_SOURCE_1_0_1'
 @@AGENT_STATUS_FILE@@ README.md
 # agent-status
 
 A local Git workspace and read-only dashboard for teams of coding agents. No account, model, server or package download is required to get started. The installer creates a new workspace and one initial commit. All work and reviews stay on this computer.
 
 ## Open the dashboard
+
+Use a desktop browser window at least 1200 pixels wide. Narrower windows retain the same layout with horizontal scrolling.
 
 Open `local-view/index.html` in a browser. Run `python3 -B pr.py view` to refresh the snapshot after editing input files. The browser supports file search, diffs, review receipts, daily activity and weekly reports. Dates use Taipei time.
 
@@ -1428,7 +1431,6 @@ def build(root: Path, prs: list):
 <!doctype html>
 <html lang="en"><head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="referrer" content="no-referrer">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'self'; base-uri 'none'; form-action 'none'">
 <title>agent-status</title>
@@ -1481,11 +1483,11 @@ function shell(data,lite=false){
   <div class="spacer"></div>
   ${lite?btn('index.html#code','repo','Repository'):`<button class="headerSearch" id="openSearch" aria-label="Search or jump to">${icon('search')}<span>Type <kbd>/</kbd> to search</span></button>`}
   <span class="divider"></span>
-  <a class="iconBtn hideSmall" title="Pull requests" aria-label="Pull requests" href="${prefix}#pulls">${icon('git-pull-request')}</a>
-  <a class="iconBtn hideSmall" title="Review queue" aria-label="Review queue" href="${prefix}#queue">${icon('inbox')}</a>
+  <a class="iconBtn" title="Pull requests" aria-label="Pull requests" href="${prefix}#pulls">${icon('git-pull-request')}</a>
+  <a class="iconBtn" title="Review queue" aria-label="Review queue" href="${prefix}#queue">${icon('inbox')}</a>
   <button id="openProfile" aria-label="Local workspace">${avatar('agent-status',32)}</button>
  </div><div class="navrow"><nav id="tabs" aria-label="Repository">${tabs.map(([key,i,t])=>navLink(key,i,t,'',lite&&key==='monitor'?'':prefix,
-    key==='skills'&&!lite?library.length:key==='pulls'&&!lite?data.prs.filter(x=>!['closed','merged'].includes(x.state)).length:undefined)).join('')}</nav><button id="tabMenu" class="iconBtn bare" title="All tabs" aria-label="All repository tabs">${icon('kebab-horizontal')}</button></div>`
+    key==='skills'&&!lite?library.length:key==='pulls'&&!lite?data.prs.filter(x=>!['closed','merged'].includes(x.state)).length:undefined)).join('')}</nav></div>`
  const drawer=$('drawer')
  function open(profile){
   drawer.classList.toggle('rightSide',profile)
@@ -1495,24 +1497,16 @@ function shell(data,lite=false){
   $('closeMenu').onclick=()=>drawer.close()
   drawer.showModal()
  }
- $('tabMenu').onclick=$('openMenu').onclick=()=>open(false)
+ $('openMenu').onclick=()=>open(false)
  $('openProfile').onclick=()=>open(true)
  document.querySelector('footer').innerHTML=`${mark}<span>agent-status</span><span>Local snapshot · ${stamp(data.at)} Taipei</span><a href="${prefix}#commits">Commits</a><a href="${prefix}#projects">Projects</a><a href="${prefix}#code/forge%2FOCTICONS-LICENSE.txt">Octicons</a>`
 }
 function selectTab(key){
  for(const a of document.querySelectorAll('#tabs a')){
-  if(a.hash==='#'+key){
-   a.setAttribute('aria-current','page')
-   const box=a.getBoundingClientRect()
-   if(key==='code')$('tabs').scrollLeft=0
-   else if(box.left<0||box.right>$('tabs').getBoundingClientRect().right)$('tabs').scrollLeft+=box.left-16
-  }else a.removeAttribute('aria-current')
+  if(a.hash==='#'+key)a.setAttribute('aria-current','page')
+  else a.removeAttribute('aria-current')
  }
 }
-window.addEventListener('resize',()=>{
- const current=document.querySelector('#tabs a[aria-current="page"]')
- if(current)selectTab(current.hash.slice(1))
-})
 for(const dialog of document.querySelectorAll('dialog'))dialog.addEventListener('click',e=>{
  if(e.target.closest('a'))dialog.close()
  if(e.target!==dialog)return
@@ -1667,7 +1661,6 @@ function code(path=''){
  if(f)return fileView(f)
  const hold=prs.filter(p=>!['closed','merged'].includes(marked(p))).length
  const repo=`<div class="repoTitle flex">${avatar('agent-status',24)}<a class="repoName" href="#code">agent-status</a>${pill('Local')}<span class="spacer"></span>
- <div class="quickLinks"><a href="#skills">${icon('book')} Skills ${smallNumber(library.length)}</a><a href="#contributions">${icon('calendar')} Contributions</a></div>
  <div class="flex repoTools">${btn('#queue','inbox','Review queue '+hold)}${btn('#projects','project','Projects '+projects.length)}
  ${btn('#monitor','graph','Insights')}</div></div>`
  const branch=menu(icon('git-branch')+'<b>main</b>',`<b>Current branch</b><a href="#code">${icon('check')} main ${pill('Default')}</a><a href="#branches">View all branches</a><a href="#tags">View all tags</a>`)
@@ -2252,7 +2245,6 @@ redraw()
   const stats=m=>Weekly.stats(m,start)
   const data=stats(metric),delta=data.delta
   const outcome=delta==null||delta===0||metric.better==='neutral'?'':(delta>0)===(metric.better==='higher')?'up':'down'
-  const wide=[data.latest,data.mean,delta].some(n=>fmt(n).length>8)
   const value=(n,unit=metric.unit)=>fmt(n)+(n==null||!unit?'':'<small>'+unitFor(n,unit)+'</small>')
   const lastValid=metric.points.filter(p=>p.value!=null).at(-1)?.at.slice(0,10)
   const changeUnit=metric.unit==='%'?'percentage points':metric.unit
@@ -2279,7 +2271,7 @@ redraw()
      <button data-shift="-7" aria-label="Previous week">${icon('left')}</button>
      <span>${icon('calendar')}${range(start,end)}<input aria-label="Choose a date to view its week" id="week" type="date" value="${start}" min="0002-01-01" max="9998-12-31"></span>
      <button data-shift="7" aria-label="Next week">${icon('right')}</button></div>
-     <button class="accent" id="generate" aria-label="Weekly report">${icon('report')} <span class="long">Weekly report</span><span class="short">Report</span></button></div>
+     <button class="accent" id="generate" aria-label="Weekly report">${icon('report')} Weekly report</button></div>
    </div>
    <div class="projectLinks"><a href="index.html#skills/${project.id}">Project skills</a><a href="${backLink}">${inCalendar?'Repository contributions':'Latest contributions'}</a></div>
    <div class="layout">
@@ -2296,12 +2288,12 @@ redraw()
      <div class="rowtools chart-head"><h2 class="topic">${icon('chart')} Weekly trend</h2>
      <div class="actions"><div role="group" aria-label="Chart type" class="segments segmented">${['line','bar'].map(k=>`<button data-kind="${k}" aria-pressed="${type===k}">${k==='line'?'Line':'Bar'}</button>`).join('')}</div>
       <div role="group" aria-label="Download chart" class="segments"><button id="png" aria-label="Download PNG">${icon('down')} PNG</button><button id="svg" aria-label="Download SVG">SVG</button></div></div></div>
-     <div class="readings"><div class="summary${wide?' wide':''}">
+     <div class="summary">
       <div><small>Latest</small><span class="value">${value(data.latest)}</span></div>
-      <div><small><span class="long">Weekly average</span><span class="short">Average</span></small><span class="value">${value(data.mean)}</span></div>
+      <div><small>Weekly average</small><span class="value">${value(data.mean)}</span></div>
       <div><small title="Difference between this week's average and last week's average">Vs. last week</small><span class="value ${outcome}">${delta==null?(data.mean==null?'—':'<small class="no-data">No prior data</small>'):(delta>0?'+':'')+value(delta,changeUnit)}</span></div>
-     </div></div>
-     <div class="figure" tabindex="0" role="region" aria-label="${esc(metric.name)} weekly chart">${svg}${Weekly.compact(project,metric.id,start,type)}</div>
+     </div>
+     <div class="figure" tabindex="0" role="region" aria-label="${esc(metric.name)} weekly chart">${svg}</div>
      <div class="caption">${esc(metric.description)}
      ${data.valid.length===0&&lastValid?' <button class="textbutton" id="latest">View latest week with data</button>':''}</div>
     </section>
@@ -2331,10 +2323,7 @@ redraw()
   $('#week').onchange=e=>{if(e.target.value&&e.target.validity.valid)go(hash(e.target.value))}
   each('[data-shift]',btn=>btn.onclick=()=>go(hash(day(start,Number(btn.dataset.shift)))))
   each('[data-kind]',btn=>btn.onclick=()=>go(hash(anchor,metric.id,btn.dataset.kind)))
-  each('[data-metric]',btn=>btn.onclick=()=>{
-   go(hash(anchor,btn.dataset.metric))
-   if(matchMedia('(max-width:860px)').matches)root.scrollIntoView({block:'start'})
-  })
+  each('[data-metric]',btn=>btn.onclick=()=>go(hash(anchor,btn.dataset.metric)))
   const remember=()=>{
    sync()
    try{history.replaceState(null,'',hash())}catch{go(hash())}
@@ -2359,10 +2348,6 @@ redraw()
    btn.onfocus=btn.onmouseenter=show
    btn.onclick=()=>{go(hash(btn.dataset.day));root.scrollIntoView()}
   })
-  const map=$('.year-map')
-  const focusDay=$('.matrix .is-week')
-  // The scroll area starts at the most recent week, even after narrowing the window.
-  if(focusDay)map.scrollLeft=focusDay.offsetLeft+map.clientWidth/2-map.scrollWidth
   const listBox=$('.catalogue'),pick=$('.choice.active')
   if(pick && listBox.scrollHeight>listBox.clientHeight)
    listBox.scrollTop=pick.getBoundingClientRect().top-listBox.getBoundingClientRect().top-10
@@ -2465,27 +2450,7 @@ redraw()
   }
 
   function chart(project, metricId, day, type = 'line') {
-    return renderChart(english(project), metricId, day, type, false)
-  }
-
-  function compact(project, metricId, day, type = 'line') {
-    return renderChart(english(project), metricId, day, type, true)
-  }
-
-  // Fit long titles by adding lines instead of shrinking the entire plot.
-  function titleLines(title) {
-    const lines = ['']
-    for (const word of title.split(/(\s+)/)) {
-      if (textWidth(lines.at(-1) + word, 18) > 302 && lines.at(-1)) lines.push('')
-      for (const c of word) {
-        if (textWidth(lines.at(-1) + c, 18) > 302) lines.push('')
-        if (lines.at(-1) || c.trim()) lines[lines.length - 1] += c
-      }
-    }
-    return lines
-  }
-
-  function renderChart(project, metricId, day, type, small) {
+    project = english(project)
     if (!['line', 'bar'].includes(type)) throw new RangeError('Chart type must be line or bar.')
     const m = findMetric(project, metricId)
     const {start, end} = period(day)
@@ -2495,65 +2460,47 @@ redraw()
     const kind = bars ? 'Bar chart' : 'Line chart'
     const caption = `${project.name} · ${kind} · ${direction(m)}`
     const missing = points.length - valid.length
-    const count = `${valid.length} / ${points.length} valid` + (missing ? ` · ${small ? '× ' : ''}${missing} missing` : '')
-    const lines = small ? titleLines(title) : []
-    const offset = small ? (lines.length - 1) * 23 : 0
-    const height = small ? 277 + offset : 378
-    const axis = valid.length ? scale(valid, bars, small ? offset + 98 : 100,
-      small ? offset + 224 : 286) : {ticks: [], digits: 6}
+    const count = `${valid.length} / ${points.length} valid` + (missing ? ` · ${missing} missing` : '')
+    const height = 378
+    const axis = valid.length ? scale(valid, bars, 100, 286) : {ticks: [], digits: 6}
     const format = n => fmt(n, axis.digits)
-    const left = Math.ceil(Math.max(small ? 37 : 68,
-      ...axis.ticks.map(v => textWidth(format(v), small ? 13 : 14) + (small ? 10 : 34))))
-    const minSlot = small ? 0 : Math.max(60, ...points.map(p =>
+    const left = Math.ceil(Math.max(68,
+      ...axis.ticks.map(v => textWidth(format(v), 14) + 34)))
+    const minSlot = Math.max(60, ...points.map(p =>
       14 + Math.max(textWidth(p.label, 14), measured(p) ? textWidth(format(p.value), 14) : 32)))
-    const width = small ? 320 : Math.ceil(Math.max(860, left + points.length * minSlot + 22,
+    const width = Math.ceil(Math.max(860, left + points.length * minSlot + 22,
       textWidth(title, 22) + 305, textWidth(caption, 14) + textWidth(count, 14) + 65))
-    const right = width - (small ? 9 : 22)
+    const right = width - 22
     const slot = (right - left) / Math.max(points.length, 1)
     const x = i => left + (i + .5) * slot
-    const body = small ? [
-      ...lines.map((line, i) => text(4, 21 + i * 23, line, 18, 'start', '#1f2328', 650)),
-      text(4, offset + 44, range(start, end), 13, 'start'),
-      text(right, offset + 44, direction(m), 13, 'end'),
-      text(4, offset + 65, count, 13, 'start', missing ? '#7d4e00' : gray, 550),
-      text(right, offset + 65, kind, 13, 'end')
-    ] : [
+    const body = [
       text(22, 33, title, 22, 'start', '#1f2328', 650),
       text(22, 58, caption, 14, 'start'),
       text(right, 32, range(start, end), 16, 'end', '#1f2328', 550),
       text(right, 58, count, 14, 'end')
     ]
     if (!valid.length) {
-      body.push(text(width / 2, small ? offset + 163 : 188, points.length ? 'All values missing this week' : 'No observations this week', 18))
+      body.push(text(width / 2, 188, points.length ? 'All values missing this week' : 'No observations this week', 18))
     }
     for (const tick of axis.ticks) {
       const y = axis.y(tick)
       body.push(`<path d="M${left} ${y}H${right}" stroke="${tick ? '#d1d9e0' : '#818b98'}"/>`,
-        text(left - (small ? 7 : 13), y + 5, format(tick), small ? 13 : 14, 'end'))
+        text(left - 13, y + 5, format(tick), 14, 'end'))
     }
     // A new subpath after every gap prevents interpolation over unmeasured runs.
     let path = ''
     points.forEach((p, i) => {
       if (!bars && measured(p)) path += (i && measured(points[i - 1]) ? 'L' : 'M') + x(i) + ' ' + axis.y(p.value)
     })
-    if (path) body.push(`<path d="${path}" fill="none" stroke="${accent}" stroke-width="${small ? 2.2 : 2.8}" stroke-linejoin="round"/>`)
+    if (path) body.push(`<path d="${path}" fill="none" stroke="${accent}" stroke-width="2.8" stroke-linejoin="round"/>`)
     points.forEach((p, i) => {
       const cx = x(i)
       const value = measured(p) ? p.value + ' ' + m.unit : 'Missing'
       body.push(`<g><title>${esc([p.label, stamp(p), value, p.note, p.source].filter(Boolean).join(' · '))}</title>`)
-      if (!small) {
-        body.push(text(cx, 334, p.label, 14, 'middle', '#1f2328', 600),
-          text(cx, 355, p.at.slice(5, 10).replace('-', '/'), 13))
-      } else if (i === 0 || i === points.length - 1 || i === Math.floor((points.length - 1) / 2)) {
-        // Sparse labels only. Keep every point and gap in its original position.
-        const label = textWidth(p.label, 13) <= (points.length <= 2 ? slot - 4 : 70) ? p.label : '#' + (i + 1)
-        const half = textWidth(label, 13) / 2 + 5
-        const center = Math.max(half, Math.min(width - half, cx))
-        body.push(text(center, offset + 264, label, 13, 'middle', '#1f2328', 600))
-      }
+      body.push(text(cx, 334, p.label, 14, 'middle', '#1f2328', 600),
+        text(cx, 355, p.at.slice(5, 10).replace('-', '/'), 13))
       if (!measured(p)) {
-        body.push(small ? text(cx, offset + 244, '×', Math.min(16, slot), 'middle', '#7d4e00', 600) :
-          text(cx, 309, 'Missing', 13, 'middle', '#7d4e00', 550))
+        body.push(text(cx, 309, 'Missing', 13, 'middle', '#7d4e00', 550))
       } else {
         const y = axis.y(p.value)
         if (bars) {
@@ -2561,18 +2508,17 @@ redraw()
           const h = Math.abs(y - zero)
           body.push(`<rect x="${cx - w / 2}" y="${h ? Math.min(y, zero) : zero - 1}" width="${w}" height="${h || 2}" rx="3" fill="${accent}"/>`)
         } else {
-          if (p === valid.at(-1)) body.push(`<circle cx="${cx}" cy="${y}" r="${small ? 7 : 10}" fill="${accent}" opacity=".14"/>`)
-          body.push(`<circle cx="${cx}" cy="${y}" r="${small ? Math.min(3.5, slot / 3) : 5}" fill="white" stroke="${accent}" stroke-width="${small ? 2 : 3}"/>`)
+          if (p === valid.at(-1)) body.push(`<circle cx="${cx}" cy="${y}" r="10" fill="${accent}" opacity=".14"/>`)
+          body.push(`<circle cx="${cx}" cy="${y}" r="5" fill="white" stroke="${accent}" stroke-width="3"/>`)
         }
         const below = bars ? p.value < 0 : [points[i-1], points[i+1]].some(q => q && measured(q) && q.value > p.value)
-        if (!small || textWidth(format(p.value), 13) + 8 <= slot)
-          body.push(text(cx, y + (below ? 23 : -13), format(p.value), small ? 13 : 14, 'middle', '#0550ae', 650,
-            ' paint-order="stroke" stroke="white" stroke-width="4"'))
+        body.push(text(cx, y + (below ? 23 : -13), format(p.value), 14, 'middle', '#0550ae', 650,
+          ' paint-order="stroke" stroke="white" stroke-width="4"'))
       }
       body.push('</g>')
     })
     const label = `${project.name} · ${title} · ${kind} · ${range(start, end)}`
-    return `<svg xmlns="http://www.w3.org/2000/svg" class="${small ? 'compact-chart' : 'weekly-chart'}" data-type="${type}" role="img" aria-label="${esc(label)}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif"><title>${esc(label)}</title><desc>${esc(count)}. Observations follow Taipei time. Gaps indicate missing values.</desc><rect width="100%" height="100%" fill="white"/>${body.join('')}</svg>`
+    return `<svg xmlns="http://www.w3.org/2000/svg" class="weekly-chart" data-type="${type}" role="img" aria-label="${esc(label)}" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}" font-family="-apple-system, BlinkMacSystemFont, Segoe UI, Helvetica, Arial, sans-serif"><title>${esc(label)}</title><desc>${esc(count)}. Observations follow Taipei time. Gaps indicate missing values.</desc><rect width="100%" height="100%" fill="white"/>${body.join('')}</svg>`
   }
 
   function quantity(value, unit) {
@@ -2631,7 +2577,7 @@ redraw()
     strong{color:#633c01;font-size:12px;font-weight:500;background:#fff8c5;border:1px solid #d4a72c66;padding:1px 7px;border-radius:2em;display:inline-block;margin-right:8px}
     small,footer,section p{color:#59636e;font-size:13px}
     section{padding:10px 20px 18px}section p{padding:0 4px 12px}
-    .plot svg{width:100%;height:auto;display:block}.plot .compact-chart{display:none}
+    .plot svg{width:100%;height:auto;display:block}
     dl{display:grid;grid-template-columns:repeat(5,1fr);padding:14px 6px;border-block:1px solid #d1d9e0}
     dl div{padding:0 12px;border-left:1px solid #d1d9e0}dl div:first-child{border:0}
     dt{font-size:13px;color:#59636e}dd{margin:3px 0 0;font-size:19px;font-weight:600}dl div:first-child dd{color:#0969da}
@@ -2640,13 +2586,6 @@ redraw()
     th,td{padding:9px 6px;vertical-align:top;border-bottom:1px solid #d1d9e0}
     th{color:#1f2328;background:#f6f8fa;font-weight:600}th:first-child{width:26%}th:nth-child(2){width:18%}
     td small,code{display:block;font-size:12px;color:#59636e}
-    @media screen and (max-width:720px){
-      body{padding:20px 10px}section{padding:12px}aside h2,aside p,aside small{padding:10px 12px}h1{font-size:25px}
-      .plot .weekly-chart{display:none}.plot .compact-chart{display:block;max-width:440px;margin:auto}
-      dl{grid-template-columns:repeat(2,1fr);gap:10px;padding:12px 0}dl div{padding:0;border:0}dd{font-size:17px}
-      caption,table,tbody,tr,td{display:block}thead{display:none}tr{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,auto);border-top:1px solid #d1d9e0;padding:8px 0}
-      td{padding:2px;border:0}td:last-child{grid-column:1/-1}td:nth-child(2){font-weight:600}
-    }
     @media print{
       @page{margin:13mm}body{background:white;padding:0;font-size:12px}
       section,aside{padding:0;border:0}
@@ -2664,14 +2603,14 @@ redraw()
         [m.unit === '%' ? 'Change (pp)' : 'Change', signed(s.delta)], ['Valid / total', s.valid.length + ' / ' + s.points.length]]
       const records = s.points.map(p => `<tr><td>${esc(p.label)}<small>${esc(stamp(p))}</small></td><td>${measured(p) ? p.value : 'Missing'}</td><td>${esc(p.note)}<code>${esc(p.source)}</code></td></tr>`)
       return `<section id="m${i}" aria-label="${esc(m.name)}">
-<div class="plot">${renderChart(project, m.id, day, type, false)}${renderChart(project, m.id, day, type, true)}</div>
+<div class="plot">${chart(project, m.id, day, type)}</div>
 <p>${esc(m.description)}</p>
 <dl>${data.map(([name, value]) => `<div><dt>${name}</dt><dd>${value}</dd></div>`).join('')}</dl>
 ${records.length ? `<table><caption>Observations this week</caption><thead><tr><th>Observation and time</th><th>Value${m.unit ? ' (' + esc(m.unit) + ')' : ''}</th><th>Notes and source</th></tr></thead><tbody>${records.join('')}</tbody></table>` : ''}
 </section>`
     })
     return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
 <title>${esc(title)} · ${dates}</title><style>${style}</style></head><body>
 <header><b>agent-status / ${dates}</b><h1>${esc(title)}</h1><small>${subtitle}</small></header>
@@ -2698,7 +2637,7 @@ ${sections.join('\n')}</main><footer>agent-status · Read-only offline report ·
     return lines.join('\n')
   }
 
-  const weekly = {english, period, stats, coverage, chart, compact, report, markdown}
+  const weekly = {english, period, stats, coverage, chart, report, markdown}
   globalThis.Weekly = weekly
   if (typeof module !== 'undefined' && module.exports) module.exports = weekly
 })()
@@ -2986,7 +2925,6 @@ const Swarm=(()=>{
   page=key;project=next;target=args[1]
   if(!keep)limit=10
   app.innerHTML=`<div class="sw-console">${head(titles[key],`<div class="flex"><span id="sw-stamp"></span>${polling?ib('sw-refresh','history','Refresh now'):''}<select id="sw-project" aria-label="Project">${options(Object.entries(groups),next)}</select></div>`)}
-    <nav class="sw-switch" aria-label="Swarm views">${pages.map(p=>`<a ${p===page?'aria-current="page"':''} href="#${p}/${next}">${titles[p]}</a>`).join('')}</nav>
     <div id="sw-overview"></div><div class="sw-split">
      <section class="box sw-browser"><div class="boxTop"><b id="sw-count"></b><span class="spacer"></span><select id="sw-status" aria-label="Status"></select>
       <label>${icon('search')}<input type="search" id="sw-search" placeholder="Search ${noun[page]}s" aria-label="Search ${noun[page]}s"></label></div>
@@ -3005,7 +2943,6 @@ const Swarm=(()=>{
   const sel=rows.querySelector('[aria-current]')
   if(sel&&!keep)rows.scrollTop=sel.getBoundingClientRect().top-rows.getBoundingClientRect().top
   if(!keep)window.scrollTo(0,0)
-  if(target&&matchMedia('(max-width: 760px)').matches)$('sw-detail').scrollIntoView({block:'start'})
   if(polling){
    $('sw-refresh').onclick=poll
    timer=setInterval(poll,10000)
@@ -3018,7 +2955,7 @@ const Swarm=(()=>{
 @@AGENT_STATUS_FILE@@ forge/repository.css
 :root{color-scheme:light;--fg:#1f2328;--dim:#656d76;--subtle:#f6f8fa;--edge:#d1d9e0;--thin:#d1d9e0b3;--link:#0969da;--action:#1f883d;--orange:#fd8c73;--mono:ui-monospace,SFMono-Regular,SF Mono,Menlo,Consolas,Liberation Mono,monospace}
 *{box-sizing:border-box}
-body{margin:0;background:#fff;color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
+body{min-width:1200px;margin:0;background:#fff;color:var(--fg);font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Helvetica,Arial,sans-serif}
 a{color:var(--link);text-decoration:none}a:hover{text-decoration:underline}
 button,select,input,summary{font:inherit;color:inherit}button,select,summary{cursor:pointer}
 button{background:none;border:0;padding:0}
@@ -3047,12 +2984,11 @@ header{background:var(--subtle);border-bottom:1px solid var(--edge)}
 .mark,#openProfile{display:flex}
 .avatar{border-radius:50%;box-shadow:0 0 0 1px #1f232821}
 .crumbs{gap:9px}.crumbs span,.crumbs svg,.divider{color:var(--dim)}.crumbs svg{margin-left:-4px}
-.headerSearch{width:min(350px,30vw);color:var(--dim);font-size:14px;font-weight:400;justify-content:flex-start;background:transparent;border-color:var(--edge);box-shadow:none;padding:5px 8px}
+.headerSearch{width:350px;color:var(--dim);font-size:14px;font-weight:400;justify-content:flex-start;background:transparent;border-color:var(--edge);box-shadow:none;padding:5px 8px}
 .divider{height:20px;width:1px;background:var(--edge)}
-.navrow{display:flex;align-items:center;gap:4px}.navrow #tabMenu{display:none}
-@media(max-width:745px){.navrow{padding-right:8px}.navrow #tabMenu{display:flex;flex-shrink:0}}
-#tabs{height:40px;flex:1;gap:8px;padding:0 16px;overflow:auto hidden;scrollbar-width:none}
-#tabs::-webkit-scrollbar,.prTabs::-webkit-scrollbar{display:none}
+.navrow{display:flex;align-items:center;gap:4px}
+#tabs{min-height:40px;flex:1;flex-wrap:wrap;gap:8px;padding:4px 16px}
+.prTabs::-webkit-scrollbar{display:none}
 .tab,.prTabs a{flex:none;position:relative;border-radius:6px;padding:0 8px;height:32px;white-space:nowrap}
 .tab svg,.prTabs a svg,.filename svg,.btn svg,.topbar .iconBtn,.boxTop>svg,.itemLink svg,.commitLink svg{color:var(--dim)}
 .tab:hover,.prTabs a:hover,.itemLink:hover,#hits a:hover,.drawerNav a:hover{background:#818b981a;text-decoration:none}
@@ -3070,7 +3006,7 @@ main{display:flow-root;min-height:66vh}
 .toolbar{margin-bottom:16px;gap:16px;min-height:32px}
 .toolbar .btn{max-width:100%}.toolbar .btn b{font-weight:500}
 .branchInfo{display:flex;align-items:center;gap:5px;white-space:nowrap}.branchInfo b{color:var(--fg);font-weight:500}
-.goFile{background:white;color:var(--dim);border-color:var(--edge);width:min(205px,20vw);justify-content:flex-start;padding:5px 8px;font-weight:400;box-shadow:inset 0 1px 0 #1f232805}
+.goFile{background:white;color:var(--dim);border-color:var(--edge);width:205px;justify-content:flex-start;padding:5px 8px;font-weight:400;box-shadow:inset 0 1px 0 #1f232805}
 .goFile kbd{margin-left:auto}
 .menu{position:relative}.menu summary{list-style:none;display:flex}.menu summary::-webkit-details-marker{display:none}
 .greenMenu summary.btn{color:white;background:var(--action);border-color:#1f232826;font-weight:600}
@@ -3168,46 +3104,7 @@ dialog::backdrop{background:#1f232859}
 #hits{margin-top:14px;max-height:58vh;overflow:auto}
 #hits a{display:flex;align-items:center;gap:10px;color:var(--fg);border-radius:6px;padding:8px;overflow-wrap:anywhere}
 #toast:not(:empty){position:fixed;left:20px;bottom:20px;background:var(--fg);color:white;border-radius:6px;padding:12px 18px}
-@media(max-width:1100px){
- .repoGrid{grid-template-columns:minmax(0,1fr) 260px}.goFile{width:auto}.goFile kbd,.lastCommit time{display:none}.toolbar{gap:10px}
-}
-@media(max-width:980px){
- .wrap{padding:0 24px}.repoGrid{grid-template-columns:minmax(0,1fr) 220px;gap:16px}
- .branchInfo,.lastCommit .commitHash,.entry .subject{display:none}.entry{grid-template-columns:minmax(0,1fr) auto}
- .about p{font-size:14px}.fileView{grid-template-columns:200px minmax(0,1fr);gap:16px}
-}
-@media(max-width:767px){
- .headerSearch{width:32px;padding:7px}.headerSearch span,.divider,.hideSmall,.repoTools,.prTabs .delta,.asideDelta{display:none}
- .topbar{gap:10px;height:56px;padding:12px 16px}.crumbs{gap:6px}.crumbs svg{display:none}
- .repoGrid,.fileView{grid-template-columns:minmax(0,1fr);gap:24px}.repoGrid,.directory,.prTitle,.fileView,.pullSearch{margin-top:16px}
- .wrap{padding:0 16px}.repoTitle{padding:12px 0;min-height:52px}.toolbar{margin-bottom:12px}
- .tree .lastCommit,.entry,.row,.boxTop{padding-left:12px;padding-right:12px}
- .filters{gap:12px}.filters button{font-size:13px}.prTitle h1{font-size:24px}
- .prTabs a{padding:7px 10px;font-size:13px}.prTabs{margin-top:14px}.conversation>svg{display:none}
- .timeline{margin-left:20px}.experiment{margin-left:0}.pullSearch .btn{display:none}
- .fileView aside{border:0;padding:0}.fileView input{margin:8px 0}#filelist{max-height:126px}
- .about section{margin-bottom:16px;padding-bottom:16px}
- .markdown{padding:20px 16px}.markdown h1{font-size:24px}.markdown h2{font-size:20px}
- .about p{font-size:16px}.iconBtn,.toolbar .btn,.goFile,.topbar .headerSearch{min-height:36px}
- .itemLink,#hits a{min-height:38px}
- .entry{height:44px}.entry time{font-size:12px}.row{gap:8px;flex-wrap:wrap}.row .grow{min-width:45%}
- .lastCommit .subject{display:none}.fileTools select{width:100%}.fileTools .btn{margin-left:auto}
- .title,.row b{font-size:14px}.prRow .avatar{display:none}
- .pop,.menu.end .pop{position:fixed;top:25%;right:16px;left:16px;width:auto;max-height:60vh;overflow:auto}
- .directory .goFile,.directory .greenMenu{display:none}
- .goFile{font-size:0;gap:0}
-}
-@media(max-width:480px){
- #tabs{padding:0 8px}.topbar{padding:10px 12px;gap:8px}.wrap{padding:0 12px}
- .crumbs>a:first-child,.crumbs span{display:none}.crumbs svg{display:block}.toolbar{gap:6px}
- .toolbar .btn{padding:7px 10px}.prTabs a svg,.filters svg{display:none}
- .tree .lastCommit,.entry{padding-left:10px;padding-right:10px}.trace .flex{min-width:0}
- .prTabs a{padding:7px 8px;gap:4px}.entry{gap:8px}
- .row time{white-space:normal}.mon input,.mon select,#fs,#search,#findInput{font-size:16px}
-}
-@media(max-width:374px){.commitLink span,.prTabs .count{display:none}.wrap{padding:0 10px}.filters{gap:10px}.repoTitle{gap:6px}.crumbs svg{display:none}.btn{gap:5px}}
 @@AGENT_STATUS_FILE@@ forge/discovery.css
-.quickLinks{display:none}
 .projectLinks{display:flex;gap:16px;margin:-4px 0 16px;font-size:13px;flex-wrap:wrap}
 .projectRow .flex{margin-left:auto}
 .projectRow .btn:hover,.skillTools a:hover{color:var(--link)}
@@ -3248,40 +3145,9 @@ dialog::backdrop{background:#1f232859}
 .dailyHead button:disabled{opacity:.45;cursor:default}
 .dailyHead input{min-width:0}
 main[data-view=contributions] .asideLinks{margin-top:12px}
-@media(max-width:960px){
- .navrow #tabMenu{display:flex;margin-right:8px;flex-shrink:0}
-}
-@media(max-width:767px){
- .quickLinks{display:flex;align-items:center;gap:20px;flex-basis:100%;margin-top:4px}
- .quickLinks a{display:flex;align-items:center;gap:6px;min-height:32px;color:var(--fg);font-weight:500}
- .quickLinks svg{color:var(--dim)}
- .dailyPanel{padding:12px}
- .dailyHead h2{flex-basis:100%}
- .dailyHead input,#skillProject,#skillQuery{font-size:16px;min-height:38px}
- .dailyHead .iconBtn{min-height:38px;min-width:38px}
- .daysOfWeek,.dayGrid{grid-template-rows:16px repeat(7,17px);gap:4px}
- .dayGrid{grid-template-columns:repeat(53,17px);min-width:1109px}
- .dayGrid button::before{content:"";position:absolute;inset:-2px}
- .skillDoc code{display:none}
- .skillTools .flex{gap:3px}
- .skillTools a{font-size:13px;gap:5px;padding:8px 6px}
- #skillQuery{width:100%}
- .skillDoc .grow{min-width:0}
- .projectRow .flex{flex-basis:100%;padding-left:40px}
- .projectRow .grow{min-width:0}
-}
-@media(max-width:374px){
- .skillTools a svg{display:none}
- .projectRow .flex{padding-left:0}
-}
 .skillSource .viewer{font-size:14px;line-height:1.65}
 .skillSource .line{width:100%;white-space:pre-wrap;overflow-wrap:anywhere}
 .skillSource .ln{width:40px;margin-right:8px}
-@media(max-width:767px){
- .skillSource aside{display:none}
- .skillSource .ln{width:30px;margin-right:4px;padding-right:4px}
- .skillSource .line{padding-right:10px}
-}
 .dayGrid button[data-report-week]:not([aria-pressed=true]){box-shadow:inset 0 0 0 1px #0969daa1}
 .dayGrid button[aria-pressed=true]{z-index:1}
 .calendarReport{display:flex;align-items:center;justify-content:space-between;gap:12px 20px;flex-wrap:wrap;margin:14px -16px -16px;padding:14px 16px;border-top:1px solid var(--thin);background:var(--subtle)}
@@ -3292,22 +3158,6 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 .calendarReport .reportActions{display:flex;align-items:center;gap:8px;max-width:100%}
 .calendarReport select{width:fit-content;max-width:210px;text-overflow:ellipsis}
 .calendarReport #weekReport{white-space:nowrap;flex:none}
-@media(max-width:980px){
- .calendarReport .reportActions,.calendarReport .reportDetails{width:100%}
- .calendarReport select{flex:1;max-width:none}
-}
-@media(max-width:767px){
- .calendarReport{margin:12px -12px -12px;padding:12px}
- .calendarReport .reportDetails .flex{justify-content:space-between;flex-direction:row-reverse}
- .calendarReport .segments button{min-width:36px;min-height:34px}
- .calendarReport select,.calendarReport #weekReport{min-height:38px;padding:6px 9px}
- .calendarReport select{font-size:16px}
-}
-@media(max-width:380px){
- .calendarReport #weekReport svg{display:none}
- .calendarReport #weekReport{font-size:13px}
- .calendarReport .reportDetails .flex{gap:4px;font-size:13px}
-}
 @@AGENT_STATUS_FILE@@ forge/monitor.css
 .mon{--ink:#1f2328;--dim:#656d76;--hair:#d1d9e0;--mist:#f6f8fa;--link:#0969da;--green:#1f883d;color:var(--ink)}
 .mon *{min-width:0}
@@ -3324,7 +3174,6 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 .mon button:hover,.mon select:hover,.mon .dates span:hover{background:#eff2f5}
 .mon button:focus-visible,.mon select:focus-visible,.mon .dates span:focus-within,.mon summary:focus-visible,.mon .figure:focus-visible{outline:2px solid var(--link);outline-offset:2px;z-index:1}
 .mon button:disabled{opacity:.55;cursor:not-allowed}
-.mon .short{display:none}
 .mon .accent{background:var(--green);border-color:#1f232826;color:white}
 .mon .accent:hover{background:#1c8139}
 .mon select{max-width:260px}
@@ -3356,7 +3205,6 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 .mon .figure{position:relative}
 .mon .figure:focus-visible{outline-offset:-2px}
 .mon .weekly-chart{display:block;width:100%;height:auto}
-.mon .compact-chart{display:none}
 .mon .caption{border-top:1px solid var(--hair);font-size:12px;color:var(--dim);padding:12px 16px;overflow-wrap:anywhere}
 
 .mon .side .info{padding:8px 10px}
@@ -3383,10 +3231,10 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 .mon .cmd code{overflow-wrap:anywhere;white-space:pre-wrap;display:block;padding:8px;margin:8px 0;background:var(--mist);border-radius:6px;user-select:all}
 
 .mon .heat{padding:16px}
-.mon .year-map{direction:rtl;overflow:auto;padding:12px 2px;scrollbar-width:thin}
-.mon .matrix{direction:ltr;position:relative;display:grid;grid-template-columns:32px repeat(52,minmax(10px,1fr));gap:3px;align-items:center;min-width:715px}
+.mon .year-map{padding:12px 2px}
+.mon .matrix{display:grid;grid-template-columns:32px repeat(52,minmax(10px,1fr));gap:3px;align-items:center}
 .mon .matrix>span{white-space:nowrap;font-size:11px;line-height:1.3}
-.mon .matrix .weekday{position:sticky;left:0;box-shadow:-3px 0 white;background:white;z-index:1;align-self:stretch;display:flex;align-items:center}
+.mon .matrix .weekday{align-self:stretch;display:flex;align-items:center}
 .mon .matrix button,.mon .chip{display:block;min-height:0;width:100%;aspect-ratio:1;background:#eff2f5;border:0;border-radius:2px;box-shadow:inset 0 0 0 1px #1f23280d;padding:0}
 .mon .chip{width:11px}
 .mon .matrix [data-level="1"],.mon .chip[data-level="1"]{background:#9be9a8}
@@ -3414,73 +3262,7 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 .mon dialog::backdrop{background:#1f232866}
 .mon .reportbar{padding:12px 16px;border-bottom:1px solid var(--hair)}
 .mon iframe{width:100%;display:block;height:72dvh;border:none}
-
-@media(max-width:1080px){
- .mon .layout{grid-template-columns:246px minmax(0,1fr);column-gap:16px}
- .mon .value{font-size:20px}
- .mon .summary>div+div{padding-left:12px}
-}
-@media(max-width:860px){
- .mon .layout{display:flex;flex-direction:column}
- .mon .layout>*{width:100%}
- .mon .trend{order:-1}
- .mon .catalogue{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px}
- .mon .lead{margin:16px 0}
- .mon .intro{gap:12px}
- .mon select{max-width:200px}
-}
-@media(max-width:720px),(min-width:861px) and (max-width:990px){
- .mon .figure>.weekly-chart{display:none}
- .mon .figure>.compact-chart{display:block;width:100%;max-width:465px;margin:auto;min-width:0;height:auto;padding:8px 12px}
-}
-@media(max-width:710px){
- .mon .intro,.mon .lead>.actions{width:100%;justify-content:space-between}
- .mon .lead>.actions{gap:6px}
- .mon .lead .accent{padding:5px 10px}
- .mon .dates span{padding:5px 8px}
- .mon .proofs{max-height:none}
- .mon .proof{grid-template-columns:1fr minmax(0,auto);gap:4px 8px}
- .mon .proof div{grid-column:1/-1;grid-row:2}
- .mon .proof strong{grid-area:1/2}
-}
-@media(max-width:560px){
- .mon .catalogue{display:block}
- .mon .summary,.mon .caption,.mon .heat,.mon .proof,.mon .evidence .info,.mon .chart-head,.mon .reportbar{padding:12px}
- .mon .summary>div+div{padding-left:8px}
- .mon .summary small{font-size:11px}
- .mon .value{font-size:18px}
- .mon .value small{margin-left:2px}
- .mon .lead .accent,.mon .dates span{font-size:12px}
- .mon .dates button{padding:5px}
- .mon .dates span svg,.mon .topic svg{display:none}
- .mon .segments button{padding:3px 8px}
- .mon .leg{margin-left:auto}
- .mon .reportbar button{padding:5px 10px;font-size:13px}
- .mon .evidence .info h2 small{display:block;margin:0}
-}
-@media(max-width:445px){
- .mon .lead .accent svg,.mon .topic{display:none}
- .mon .chart-head .actions{width:100%;justify-content:space-between}
- .mon .summary{padding:10px 8px}
- .mon .summary>div+div{padding-left:6px}
- .mon .value{font-size:16px}
- .mon .summary.wide{grid-template-columns:repeat(2,minmax(0,1fr))}
- .mon .summary.wide>div:last-child{display:flex;align-items:center;gap:8px;grid-column:1/-1;border:0;border-top:1px solid var(--hair);padding:6px 0 0;margin-top:6px}
- .mon .summary.wide>div:last-child .value small{display:inline}
- .mon .value small{display:block;margin-left:0}
- .mon .summary>div>small{display:block;min-height:18px}
- .mon .dates span{padding:5px}
- .mon .dates button{padding:5px 4px}
- .mon .lead .accent{padding:5px 8px}
- .mon .lead>.actions{flex-wrap:wrap}
-}
-
-@media(max-width:375px){
- .mon .long{display:none}
- .mon .short{display:inline}
-}
 @@AGENT_STATUS_FILE@@ forge/swarm.css
-@media(max-width:1230px){.navrow #tabMenu{display:flex;flex-shrink:0;margin-right:8px}}
 .sw-console{overflow-wrap:anywhere}
 .sw-console .sectionHeading{gap:12px}
 .sw-console .boxTop h2,.sw-console .boxTop b{color:var(--fg)}
@@ -3561,59 +3343,9 @@ main[data-view=contributions] .asideLinks{margin-top:12px}
 #sw-dialog p{margin:12px 0;color:var(--dim)}
 #sw-dialog label{display:block;margin:10px 0 4px;font-weight:600}
 #sw-dialog textarea{width:100%;border:1px solid var(--edge);padding:8px 10px;border-radius:6px;resize:vertical;font:inherit;color:inherit;background:var(--subtle)}
-@media(max-width:1060px){
- .sw-stats>*{grid-template-columns:auto 1fr;padding:10px 12px;gap:4px 8px;font-size:13px}
- .sw-stats strong{grid-column:1/-1}
- .sw-split{gap:14px}.sw-basis>span:last-child{flex-basis:100%}
-}
-@media(max-width:760px){
- .sw-stats{grid-template-columns:1fr 1fr;margin-bottom:12px}
- .sw-stats>*:nth-child(3){border-left:none}
- .sw-stats>*:nth-child(n+3){border-top:1px solid var(--thin)}
- .sw-stats>*{font-size:12px;gap:2px 5px;align-content:start}
- .sw-console .sectionHeading{margin:16px 0 12px;gap:8px}
- .sw-console .sectionHeading>.flex{width:100%;justify-content:space-between;gap:6px}
- .sw-console select,#sw-search{min-height:38px}
- .sw-console input,#sw-dialog textarea{font-size:16px}
- .sw-browser label svg{top:11px}
- .sw-lead{padding:12px;display:grid;gap:10px}
- .sw-lead>svg{display:none}
- .sw-lead .btn{justify-self:start}
- .sw-guide h2,.sw-console #sw-detail h2{font-size:16px}
- .sw-guide{margin-bottom:12px}
- .sw-basis,#sw-detail .boxTop,.sw-body,.sw-row{padding:12px}
- .sw-split{display:flex;flex-direction:column;align-items:stretch;gap:12px}
- .sw-browser{display:contents}
- .sw-browser .boxTop,#sw-rows{border:1px solid var(--edge);border-radius:6px}
- #sw-rows{order:3;max-height:none;overflow:visible}
- #sw-rows:empty{display:none}
- .sw-job{gap:6px;padding:8px}.sw-job svg.avatar{display:none}
- .sw-stage{padding-left:20px}
- .sw-metrics{font-size:12px}.sw-metrics th,.sw-metrics td{padding:8px 3px}
- .sw-metrics th:first-child{width:31%}.sw-metrics th:last-child{width:19%}
- .sw-source .iconBtn{flex-shrink:0}.sw-bottom{text-align:left}
-}
-@media(max-width:410px){
- .sw-console .sectionHeading>.flex{justify-content:start}
- #sw-project{width:100%}
- #sw-stamp{flex:1}
- .sw-console select{font-size:16px}
- .sw-job small{font-size:11px}
- .sw-stats>*{grid-template-columns:1fr}
- .sw-stats svg{display:none}
-}
-
-.sw-switch{display:none}
 .sw-day{display:flex;align-items:center;flex-wrap:wrap;gap:4px 8px;margin:-3px 0 16px;color:var(--dim);font-size:13px}
 .sw-day b{color:var(--fg)}
 .sw-day a:last-child{margin-left:auto}
-@media(max-width:760px){
- .sw-switch{display:flex;margin-bottom:12px;border:1px solid var(--edge);border-radius:6px;overflow:hidden}
- .sw-switch a{flex:1;text-align:center;font-weight:500;padding:8px 3px;color:var(--fg);font-size:13px}
- .sw-switch a+a{border-left:1px solid var(--thin)}
- .sw-switch a[aria-current]{color:white;background:#0969da}
- .sw-day a:last-child{margin-left:0}
-}
 @@AGENT_STATUS_FILE@@ forge/OCTICONS-LICENSE.txt
 @primer/octicons 19.44.0 · https://github.com/primer/octicons
 MIT License
@@ -3724,4 +3456,4 @@ SOFTWARE.
   "sidebar-collapse": "<path d=\"M6.823 7.823a.25.25 0 0 1 0 .354l-2.396 2.396A.25.25 0 0 1 4 10.396V5.604a.25.25 0 0 1 .427-.177Z\"/><path d=\"M1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25V1.75C0 .784.784 0 1.75 0ZM1.5 1.75v12.5c0 .138.112.25.25.25H9.5v-13H1.75a.25.25 0 0 0-.25.25ZM11 14.5h3.25a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H11Z\"/>",
   "sidebar-expand": "<path d=\"m4.177 7.823 2.396-2.396A.25.25 0 0 1 7 5.604v4.792a.25.25 0 0 1-.427.177L4.177 8.177a.25.25 0 0 1 0-.354Z\"/><path d=\"M0 1.75C0 .784.784 0 1.75 0h12.5C15.216 0 16 .784 16 1.75v12.5A1.75 1.75 0 0 1 14.25 16H1.75A1.75 1.75 0 0 1 0 14.25Zm1.75-.25a.25.25 0 0 0-.25.25v12.5c0 .138.112.25.25.25H9.5v-13Zm12.5 13a.25.25 0 0 0 .25-.25V1.75a.25.25 0 0 0-.25-.25H11v13Z\"/>"
 }
-END_AGENT_STATUS_SOURCE_1_0_0
+END_AGENT_STATUS_SOURCE_1_0_1
